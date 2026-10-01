@@ -1,0 +1,503 @@
+<svg class="pattern" aria-hidden="true">
+  <defs>
+    <pattern id="pattern-tile" width="360" height="360" patternUnits="userSpaceOnUse">
+      <g
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.3"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <g transform="translate(22 18) rotate(-12 23 23) scale(1.9)">
+          <path
+            d="M12 7c-1.5-1.2-5-1.5-6.5 1.5S5.5 17 8 19.5c1.2 1.2 2.6 1 4 .3 1.4.7 2.8.9 4-.3 2.5-2.5 3-8.5 1.5-11S13.5 5.8 12 7z"
+          />
+          <path d="M12 7c0-2 1-3.5 2.5-4" />
+        </g>
+        <g transform="translate(142 40) rotate(15 23 23) scale(1.9)">
+          <path d="M4 20C6 14 9 9 11 7a2.8 2.8 0 0 1 4 4C13 13 10 16 4 20z" />
+          <path d="M15 7l3-3M16 9l4-1M13 6l1-4M8 14l1.5 1.5M10 11l1.5 1.5" />
+        </g>
+        <g transform="translate(262 12) rotate(-6 23 23) scale(1.9)">
+          <path d="M12 3c3 0 5 4 5.5 8.5S16 21 12 21s-6-5-5.5-9.5S9 3 12 3z" />
+          <circle cx="12" cy="15" r="2.6" />
+        </g>
+        <g transform="translate(58 142) rotate(18 23 23) scale(1.9)">
+          <path d="M3 12c3-4 8-5 12-3l4-3v12l-4-3c-4 2-9 1-12-3z" />
+          <circle cx="8" cy="11" r="0.6" />
+        </g>
+        <g transform="translate(190 128) rotate(-14 23 23) scale(1.9)">
+          <path d="M12 21V5" />
+          <path
+            d="M12 8c-2-1-3-3-3-5 2 0 3 2 3 5zM12 8c2-1 3-3 3-5-2 0-3 2-3 5zM12 12c-2-1-3-3-3-5 2 0 3 2 3 5zM12 12c2-1 3-3 3-5-2 0-3 2-3 5zM12 16c-2-1-3-3-3-5 2 0 3 2 3 5zM12 16c2-1 3-3 3-5-2 0-3 2-3 5z"
+          />
+        </g>
+        <g transform="translate(298 150) rotate(10 23 23) scale(1.9)">
+          <path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z" />
+          <path d="M9 15a3 3 0 0 0 3 3" />
+        </g>
+        <g transform="translate(14 262) rotate(8 23 23) scale(1.9)">
+          <path d="M12 3c3.5 0 6 6 6 10a6 6 0 0 1-12 0c0-4 2.5-10 6-10z" />
+        </g>
+        <g transform="translate(120 250) rotate(-20 23 23) scale(1.9)">
+          <path d="M5 19C5 10 10 5 19 5c0 9-5 14-14 14z" />
+          <path d="M5 19l8-8" />
+        </g>
+        <g transform="translate(222 248) rotate(12 23 23) scale(1.9)">
+          <path d="M4 14c3 5 11 6 16-3 .5-1 0-2-1-2-3 5-9 6-13 3-1-.8-2.5 0-2 2z" />
+        </g>
+        <g transform="translate(300 274) rotate(-8 23 23) scale(1.7)">
+          <path d="M8 11a3 3 0 1 1 2-5 3 3 0 0 1 5 0 3 3 0 1 1 2 5z" />
+          <path d="M10 11l-1 9h6l-1-9" />
+        </g>
+      </g>
+    </pattern>
+  </defs>
+  <rect width="100%" height="100%" fill="url(#pattern-tile)" />
+</svg>
+
+<main class="page">
+  @if (resultado(); as res) {
+    <section class="card" role="status" aria-live="polite">
+      <div class="card__accent" [attr.data-estado]="res.estado"></div>
+      <div class="card__header card__header--success">
+        <h1 class="card__title">Justificación Inasistencias II Sem. EIC</h1>
+        @switch (res.estado) {
+          @case ('APROBADA') {
+            <p class="status status--APROBADA">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path d="M8 12.5l2.5 2.5L16 9.5" />
+              </svg>
+              Certificado validado
+            </p>
+            <p class="success-text">
+              Gracias, {{ form.controls.nombreCompleto.value }}. Tu justificación
+              @if (asignaturaEnviada(); as asignatura) {
+                de <strong>{{ etiquetaAsignatura(asignatura) }}</strong>
+              }
+              fue aprobada. Avisaremos a la coordinación de la asignatura.
+            </p>
+          }
+          @case ('EN_REVISION') {
+            <p class="status status--EN_REVISION">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+              </svg>
+              En revisión
+            </p>
+            @for (observacion of res.observaciones; track $index) {
+              <p class="success-text">{{ observacion }}</p>
+            }
+            <p class="card__text">No necesitas volver a enviarla.</p>
+          }
+          @case ('RECHAZADA') {
+            <p class="status status--RECHAZADA">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path d="M9 9l6 6M15 9l-6 6" />
+              </svg>
+              Certificado rechazado
+            </p>
+            <p class="success-text">Revisamos tu certificado y encontramos lo siguiente:</p>
+            <ul class="observaciones">
+              @for (observacion of res.observaciones; track $index) {
+                <li>{{ observacion }}</li>
+              }
+            </ul>
+            <p class="card__text">
+              Verifica que el certificado sea el correcto y que los datos del formulario coincidan
+              con él.
+            </p>
+          }
+        }
+        <p class="folio">
+          Folio: <span>{{ res.id }}</span>
+        </p>
+        <div class="result-actions">
+          @if (res.estado === 'RECHAZADA') {
+            <button type="button" class="button-primary" (click)="corregir()">
+              Corregir y volver a enviar
+            </button>
+          }
+          <button type="button" class="link-button" (click)="reset()">
+            Enviar otra justificación
+          </button>
+        </div>
+      </div>
+    </section>
+  } @else {
+    <form
+      class="form"
+      [formGroup]="form"
+      (ngSubmit)="submit()"
+      aria-label="Justificación de inasistencias"
+      novalidate
+    >
+      <section class="card">
+        <div class="card__accent"></div>
+        <div class="card__header">
+          <h1 class="card__title">Justificación Inasistencias II Sem. EIC</h1>
+          <p class="card__text">Estimados/as Estudiantes,</p>
+          <p class="card__text">
+            Este formulario es
+            <strong>solo para inasistencias por motivos de salud con certificado médico</strong>.
+          </p>
+          <p class="card__text">
+            Les recordamos que el plazo máximo para presentar justificativos es de
+            <strong>48 HRS</strong>, desde su inasistencia a la clase. Si se excede este tiempo,
+            lamentablemente, las solicitudes serán rechazadas.
+          </p>
+          <p class="card__text">
+            El certificado se revisa automáticamente: debe indicar <strong>tu nombre</strong>, el
+            <strong>nombre del profesional</strong> y las <strong>fechas</strong> que ingreses aquí.
+          </p>
+          <p class="card__text">Recordar que es un formulario por asignatura.</p>
+        </div>
+        <div class="card__notice">* Indica que la pregunta es obligatoria</div>
+      </section>
+
+      @let nombreError = errorFor('nombreCompleto');
+      <section class="card question" [class.question--invalid]="!!nombreError">
+        <label class="question__label" for="nombreCompleto">
+          Nombre completo del estudiante <span class="required">*</span>
+        </label>
+        <input
+          id="nombreCompleto"
+          class="input"
+          type="text"
+          autocomplete="name"
+          maxlength="120"
+          placeholder="Tu respuesta"
+          formControlName="nombreCompleto"
+          aria-describedby="nombreCompleto-error"
+          [attr.aria-invalid]="!!nombreError"
+        />
+        <app-field-error errorId="nombreCompleto-error" [message]="nombreError" />
+      </section>
+
+      @let rutError = errorFor('rut');
+      <section class="card question" [class.question--invalid]="!!rutError">
+        <label class="question__label" for="rut"
+          >RUT del estudiante <span class="required">*</span></label
+        >
+        <input
+          id="rut"
+          class="input"
+          type="text"
+          inputmode="text"
+          autocomplete="off"
+          maxlength="12"
+          placeholder="12.345.678-5"
+          formControlName="rut"
+          aria-describedby="rut-error"
+          [attr.aria-invalid]="!!rutError"
+          (blur)="normalizeRut()"
+        />
+        <app-field-error errorId="rut-error" [message]="rutError" />
+      </section>
+
+      @let carreraError = errorFor('carrera');
+      <fieldset
+        class="card question"
+        [class.question--invalid]="!!carreraError"
+        aria-describedby="carrera-error"
+      >
+        <legend class="question__label">
+          Carrera del estudiante <span class="required">*</span>
+        </legend>
+        @for (carrera of carreras; track carrera.codigo) {
+          <label class="option">
+            <input
+              class="option__input"
+              type="radio"
+              formControlName="carrera"
+              [value]="carrera.codigo"
+              [attr.aria-invalid]="!!carreraError"
+            />
+            <span>{{ carrera.nombre }}</span>
+          </label>
+        }
+        <app-field-error errorId="carrera-error" [message]="carreraError" />
+      </fieldset>
+
+      @let nrcError = errorFor('nrc');
+      <section class="card question" [class.question--invalid]="!!nrcError">
+        <label class="question__label" for="nrc"
+          >Nombre de la asignatura <span class="required">*</span></label
+        >
+        <span id="nrc-hint" class="question__hint"
+          >Nombre de la asignatura - NRC - Coordinador/a</span
+        >
+        <div class="select-wrap">
+          <select
+            id="nrc"
+            class="select"
+            formControlName="nrc"
+            aria-describedby="nrc-hint nrc-error"
+            [attr.aria-invalid]="!!nrcError"
+            [attr.aria-busy]="estadoAsignaturas() === 'cargando'"
+          >
+            <option value="" disabled>
+              {{
+                estadoAsignaturas() === 'cargando'
+                  ? 'Cargando asignaturas…'
+                  : 'Escoge el nombre de la asignatura'
+              }}
+            </option>
+            @for (asignatura of asignaturas(); track asignatura.nrc) {
+              <option [value]="asignatura.nrc">{{ etiquetaAsignatura(asignatura) }}</option>
+            }
+          </select>
+          <svg
+            class="select-wrap__chevron"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </div>
+        @if (estadoAsignaturas() === 'error') {
+          <p class="inline-alert" role="alert">
+            No pudimos cargar las asignaturas.
+            <button type="button" class="link-button" (click)="cargarAsignaturas()">
+              Reintentar
+            </button>
+          </p>
+        }
+        <app-field-error errorId="nrc-error" [message]="nrcError" />
+      </section>
+
+      @let profesionalError = errorFor('nombreProfesional');
+      <section class="card question" [class.question--invalid]="!!profesionalError">
+        <label class="question__label" for="nombreProfesional">
+          Nombre y apellido del profesional que emitió el certificado
+          <span class="required">*</span>
+        </label>
+        <span id="nombreProfesional-hint" class="question__hint"
+          >Tal como aparece en el certificado.</span
+        >
+        <input
+          id="nombreProfesional"
+          class="input"
+          type="text"
+          autocomplete="off"
+          maxlength="120"
+          placeholder="Tu respuesta"
+          formControlName="nombreProfesional"
+          aria-describedby="nombreProfesional-hint nombreProfesional-error"
+          [attr.aria-invalid]="!!profesionalError"
+        />
+        <app-field-error errorId="nombreProfesional-error" [message]="profesionalError" />
+      </section>
+
+      @let fechaDesdeError = errorFor('fechaDesde');
+      <section class="card question" [class.question--invalid]="!!fechaDesdeError">
+        <label class="question__label" for="fechaDesde">
+          Fecha desde la inasistencia <span class="required">*</span>
+        </label>
+        <input
+          id="fechaDesde"
+          class="input input--date"
+          type="date"
+          formControlName="fechaDesde"
+          aria-describedby="fechaDesde-error"
+          [attr.aria-invalid]="!!fechaDesdeError"
+        />
+        <app-field-error errorId="fechaDesde-error" [message]="fechaDesdeError" />
+      </section>
+
+      @let fechaHastaError = errorFor('fechaHasta');
+      <section class="card question" [class.question--invalid]="!!fechaHastaError">
+        <label class="question__label" for="fechaHasta">Fecha hasta la inasistencia</label>
+        <span id="fechaHasta-hint" class="question__hint"
+          >Déjala vacía si faltaste un solo día.</span
+        >
+        <input
+          id="fechaHasta"
+          class="input input--date"
+          type="date"
+          formControlName="fechaHasta"
+          aria-describedby="fechaHasta-hint fechaHasta-error"
+          [attr.aria-invalid]="!!fechaHastaError"
+        />
+        <app-field-error errorId="fechaHasta-error" [message]="fechaHastaError" />
+      </section>
+
+      @let tipoActividadError = errorFor('tipoActividad');
+      <fieldset
+        class="card question"
+        [class.question--invalid]="!!tipoActividadError"
+        aria-describedby="tipoActividad-error"
+      >
+        <legend class="question__label">
+          Tipo de actividad a justificar <span class="required">*</span>
+        </legend>
+        @for (tipo of tiposActividad; track tipo) {
+          <label class="option">
+            <input
+              class="option__input"
+              type="radio"
+              formControlName="tipoActividad"
+              [value]="tipo"
+              [attr.aria-invalid]="!!tipoActividadError"
+            />
+            <span>{{ tipo }}</span>
+          </label>
+        }
+        <app-field-error errorId="tipoActividad-error" [message]="tipoActividadError" />
+      </fieldset>
+
+      @let documentoError = errorFor('documento');
+      <section
+        class="card question"
+        role="group"
+        aria-labelledby="documento-label"
+        [class.question--invalid]="!!documentoError"
+      >
+        <span id="documento-label" class="question__label">
+          Adjuntar certificado médico (PDF) <span class="required">*</span>
+        </span>
+        <span id="documento-hint" class="question__hint">
+          Sube 1 archivo PDF de máx. {{ maxSizeMb }} MB. Si solo tienes una foto (JPG, PNG o HEIC),
+          la convertimos a PDF automáticamente.
+        </span>
+        <input
+          #picker
+          id="documento"
+          class="file__native"
+          type="file"
+          [accept]="accept"
+          aria-labelledby="documento-label"
+          aria-describedby="documento-hint documento-error"
+          [attr.aria-invalid]="!!documentoError"
+          [attr.tabindex]="form.controls.documento.value ? -1 : null"
+          [disabled]="convirtiendo()"
+          (change)="pickFile(picker)"
+        />
+        @if (convirtiendo()) {
+          <div class="file__chip" role="status">
+            <span class="spinner" aria-hidden="true"></span>
+            <span class="file__name">Convirtiendo la foto a PDF…</span>
+          </div>
+        } @else if (form.controls.documento.value; as file) {
+          <div class="file__chip">
+            <svg
+              class="file__icon"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+              <path d="M14 3v5h5" />
+            </svg>
+            <span class="file__meta">
+              <span class="file__name">{{ file.name }}</span>
+              @if (convertidoDesde(); as original) {
+                <span class="file__note">Convertido a PDF desde {{ original }}</span>
+              }
+              <span class="file__note">Lo revisaremos automáticamente al presionar Enviar.</span>
+            </span>
+            <span class="file__size">{{ fileSize(file) }}</span>
+            <button
+              type="button"
+              class="file__remove"
+              [attr.aria-label]="'Quitar ' + file.name"
+              (click)="removeFile()"
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+              >
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          </div>
+        } @else {
+          <label class="file__button" for="documento">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M12 16V4M7 9l5-5 5 5" />
+              <path d="M5 20h14" />
+            </svg>
+            Agregar archivo
+          </label>
+        }
+        <app-field-error errorId="documento-error" [message]="documentoError" />
+      </section>
+
+      @if (sendError(); as mensaje) {
+        <p class="alert" role="alert">{{ mensaje }}</p>
+      }
+
+      <div class="actions">
+        <button class="button-primary" type="submit" [disabled]="sending() || convirtiendo()">
+          {{ sending() ? 'Revisando tu certificado…' : 'Enviar' }}
+        </button>
+        <button class="button-ghost" type="button" (click)="reset()">Borrar formulario</button>
+      </div>
+    </form>
+  }
+
+  <p class="footer">
+    EIC · Universidad Católica del Norte · Nunca te pediremos contraseñas por este formulario.
+  </p>
+</main>

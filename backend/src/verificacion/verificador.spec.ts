@@ -1,0 +1,155 @@
+import {
+  decidirEstado,
+  extraerDiasReposo,
+  extraerFechas,
+  fechasCubren,
+  rutAparece,
+  verificarCertificado,
+} from './verificador';
+import { nombreAparece, palabras } from './texto';
+
+const CERTIFICADO = `
+  CLÍNICA SAN JOSÉ
+  CERTIFICADO MÉDICO
+  Dra. María José Fernández Lagos certifica que el paciente
+  ANAÍS VALENTINA RODRÍGUEZ PÉREZ, RUT 12.345.678-5, fue atendida el 10/09/2026
+  y requiere reposo por tres (3) días.
+  Antofagasta, 10 de septiembre de 2026
+`;
+
+const DATOS = {
+  nombreCompleto: 'Anais Rodriguez',
+  rut: '12345678-5',
+  nombreProfesional: 'María Fernández',
+  fechaDesde: '2026-09-10',
+  fechaHasta: '2026-09-12',
+};
+
+const UMBRALES = { confianzaMinimaOcr: 50, confianzaParaRechazar: 75 };
+
+describe('extracción', () => {
+  it('encuentra fechas en distintos formatos', () => {
+    expect(
+      extraerFechas(
+        '10/09/2026, 11-9-26, 2026-09-12, 13 de septiembre del 2026, 14 sept. 2026',
+      ),
+    ).toEqual([
+      '2026-09-10',
+      '2026-09-11',
+      '2026-09-12',
+      '2026-09-13',
+      '2026-09-14',
+    ]);
+  });
+
+  it('ignora fechas imposibles y el RUT', () => {
+    expect(extraerFechas('31/02/2026 RUT 12.345.678-5')).toEqual([]);
+  });
+
+  it('encuentra días de reposo en número o palabra', () => {
+    expect(extraerDiasReposo('reposo por 5 días')).toEqual([5]);
+    expect(extraerDiasReposo('reposo de tres (3) dias')).toEqual([3]);
+  });
+
+  it('reconoce el RUT con o sin puntos', () => {
+    expect(rutAparece('12345678-5', 'RUT: 12.345.678-5')).toBe(true);
+    expect(rutAparece('12345678-5', 'RUT 12345678-5')).toBe(true);
+    expect(rutAparece('12345678-5', 'RUT 112345678-5')).toBe(false);
+  });
+
+  it('tolera tildes, mayúsculas y un error de OCR en los nombres', () => {
+    const texto = new Set(palabras('ANAIS VALENTINA RODRIGUES PEREZ'));
+    expect(nombreAparece('Anaís Rodríguez', texto)).toBe(true);
+    expect(nombreAparece('Carlos Muñoz', texto)).toBe(false);
+  });
+});
+
+describe('fechasCubren', () => {
+  it('acepta fecha de inicio + días de reposo', () => {
+    expect(fechasCubren(['2026-09-10'], [3], '2026-09-10', '2026-09-12')).toBe(
+      true,
+    );
+    expect(fechasCubren(['2026-09-10'], [3], '2026-09-10', '2026-09-13')).toBe(
+      false,
+    );
+  });
+
+  it('acepta un rango explícito "desde … hasta …"', () => {
+    expect(
+      fechasCubren(
+        ['2026-09-08', '2026-09-15'],
+        [],
+        '2026-09-10',
+        '2026-09-11',
+      ),
+    ).toBe(true);
+  });
+
+  it('no usa fechas muy lejanas (p. ej. fecha de nacimiento) para armar rangos', () => {
+    expect(
+      fechasCubren(
+        ['2005-01-01', '2026-09-30'],
+        [],
+        '2026-09-10',
+        '2026-09-10',
+      ),
+    ).toBe(false);
+  });
+});
+
+describe('verificarCertificado + decidirEstado', () => {
+  it('aprueba un certificado que coincide', () => {
+    const resultado = verificarCertificado(CERTIFICADO, DATOS);
+    expect(resultado.criterios).toEqual({
+      nombreAlumno: true,
+      rutAlumno: true,
+      profesional: true,
+      fechas: true,
+      documentoMedico: true,
+    });
+    expect(
+      decidirEstado(
+        { texto: CERTIFICADO, metodo: 'texto', confianza: 100 },
+        resultado,
+        UMBRALES,
+      ).estado,
+    ).toBe('APROBADA');
+  });
+
+  it('rechaza indicando qué falta cuando el documento es legible', () => {
+    const resultado = verificarCertificado(CERTIFICADO, {
+      ...DATOS,
+      nombreProfesional: 'Pedro Pérez Soto',
+    });
+    const decision = decidirEstado(
+      { texto: CERTIFICADO, metodo: 'texto', confianza: 100 },
+      resultado,
+      UMBRALES,
+    );
+    expect(decision.estado).toBe('RECHAZADA');
+    expect(decision.observaciones).toEqual([
+      expect.stringContaining('Pedro Pérez Soto'),
+    ]);
+  });
+
+  it('manda a revisión si el OCR no es confiable', () => {
+    const resultado = verificarCertificado(CERTIFICADO, {
+      ...DATOS,
+      nombreProfesional: 'Pedro Pérez Soto',
+    });
+    expect(
+      decidirEstado(
+        { texto: CERTIFICADO, metodo: 'ocr', confianza: 60 },
+        resultado,
+        UMBRALES,
+      ).estado,
+    ).toBe('EN_REVISION');
+    expect(
+      decidirEstado(
+        { texto: 'x', metodo: 'ocr', confianza: 90 },
+        resultado,
+        UMBRALES,
+      ).estado,
+    ).toBe('EN_REVISION');
+  });
+});

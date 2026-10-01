@@ -1,0 +1,17 @@
+{
+  "name": "@eic/justificaciones-contrato",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Contrato compartido (schemas Zod, tipos y catálogos) entre frontend y backend",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.2"
+  }
+}

@@ -1,0 +1,4 @@
+# Datos generados en local (BD momentánea y correos de prueba). asignaturas.json sí se versiona.
+db.json
+db.json.tmp
+outbox/

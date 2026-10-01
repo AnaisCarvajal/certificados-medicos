@@ -1,0 +1,36 @@
+import { Controller, HttpCode, Module, Post, UseGuards } from '@nestjs/common';
+import { AdminGuard } from '../comun/admin.guard';
+import { CONFIGURACION, type Configuracion } from '../config/configuracion';
+import { JustificacionesModule } from '../justificaciones/justificaciones.module';
+import { Cartero, CarpetaCartero, SmtpCartero } from './correo';
+import { NotificacionesService } from './notificaciones.service';
+
+@Controller('admin/notificaciones')
+@UseGuards(AdminGuard)
+export class NotificacionesController {
+  constructor(private readonly notificaciones: NotificacionesService) {}
+
+  /** Envía ahora (sin esperar las 08:00) las notificaciones pendientes. */
+  @Post('enviar')
+  @HttpCode(200)
+  enviar() {
+    return this.notificaciones.enviarPendientes();
+  }
+}
+
+@Module({
+  imports: [JustificacionesModule],
+  controllers: [NotificacionesController],
+  providers: [
+    NotificacionesService,
+    {
+      provide: Cartero,
+      inject: [CONFIGURACION],
+      useFactory: ({ correo }: Configuracion): Cartero =>
+        correo.smtpHost
+          ? new SmtpCartero(correo)
+          : new CarpetaCartero(correo.carpetaSalida),
+    },
+  ],
+})
+export class NotificacionesModule {}
