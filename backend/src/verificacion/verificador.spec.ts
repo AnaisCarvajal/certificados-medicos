@@ -1,4 +1,5 @@
 import {
+  MENSAJES_RECHAZO,
   decidirEstado,
   extraerDiasReposo,
   extraerFechas,
@@ -26,7 +27,13 @@ const DATOS = {
   fechaHasta: '2026-09-12',
 };
 
-const UMBRALES = { confianzaMinimaOcr: 50, confianzaParaRechazar: 75 };
+const UMBRALES = {
+  confianzaMinimaOcr: 50,
+  confianzaParaRechazar: 75,
+  revisionManual: true,
+};
+/** Como está configurado hoy: sin revisión manual, todo lo dudoso se rechaza con su motivo. */
+const SIN_REVISION = { ...UMBRALES, revisionManual: false };
 
 describe('extracción', () => {
   it('encuentra fechas en distintos formatos', () => {
@@ -207,6 +214,63 @@ describe('RUT del certificado', () => {
         { texto: conMedico, metodo: 'texto', confianza: 100 },
         resultado,
         UMBRALES,
+      ).estado,
+    ).toBe('APROBADA');
+  });
+});
+
+describe('sin revisión manual (REVISION_MANUAL=false)', () => {
+  it('rechaza un certificado ilegible explicando qué hacer', () => {
+    const resultado = verificarCertificado('x', DATOS);
+    expect(
+      decidirEstado(
+        { texto: 'x', metodo: 'ocr', confianza: 90 },
+        resultado,
+        SIN_REVISION,
+      ),
+    ).toEqual({
+      estado: 'RECHAZADA',
+      legible: false,
+      observaciones: [MENSAJES_RECHAZO.ilegible],
+    });
+  });
+
+  it('rechaza si el certificado trae otro RUT, diciendo por qué', () => {
+    const resultado = verificarCertificado(CERTIFICADO, {
+      ...DATOS,
+      rut: '11111111-1',
+    });
+    const decision = decidirEstado(
+      { texto: CERTIFICADO, metodo: 'texto', confianza: 100 },
+      resultado,
+      SIN_REVISION,
+    );
+    expect(decision.estado).toBe('RECHAZADA');
+    expect(decision.observaciones).toEqual([MENSAJES_RECHAZO.rutDistinto]);
+  });
+
+  it('con OCR dudoso rechaza con lo que falta y sugiere una foto más nítida', () => {
+    const resultado = verificarCertificado(CERTIFICADO, {
+      ...DATOS,
+      nombreProfesional: 'Pedro Pérez Soto',
+    });
+    const decision = decidirEstado(
+      { texto: CERTIFICADO, metodo: 'ocr', confianza: 60 },
+      resultado,
+      SIN_REVISION,
+    );
+    expect(decision.estado).toBe('RECHAZADA');
+    expect(decision.observaciones[0]).toContain('Pedro Pérez Soto');
+    expect(decision.observaciones).toContain(MENSAJES_RECHAZO.fotoPocoClara);
+  });
+
+  it('sigue aprobando lo que está todo correcto', () => {
+    const resultado = verificarCertificado(CERTIFICADO, DATOS);
+    expect(
+      decidirEstado(
+        { texto: CERTIFICADO, metodo: 'ocr', confianza: 80 },
+        resultado,
+        SIN_REVISION,
       ).estado,
     ).toBe('APROBADA');
   });

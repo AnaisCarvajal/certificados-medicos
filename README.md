@@ -3,7 +3,8 @@
 Formulario (Angular) + API (Nest) que recibe certificados médicos, **los revisa automáticamente** y:
 
 - **APROBADA** → se guarda en la BD (sin diagnóstico) y se avisa a la coordinación de **cada asignatura** (ver [Cuándo se avisa](#cuándo-se-avisa-a-coordinación)).
-- **EN_REVISION** → una persona lo revisa. Pasa cuando la lectura no fue concluyente (foto borrosa, escaneo malo), cuando el mismo archivo ya lo presentó otro RUT, o cuando el certificado trae un RUT distinto al ingresado. Al estudiante siempre se le muestra el mismo mensaje; el motivo queda en `notasInternas` para la revisora.
+- **EN_REVISION** → solo si `REVISION_MANUAL=true`: una persona lo revisa. Pasa cuando la lectura no fue concluyente (foto borrosa, escaneo malo), cuando el mismo archivo ya lo presentó otro RUT, o cuando el certificado trae un RUT distinto al ingresado.
+  **Hoy está desactivado (`REVISION_MANUAL=false`)**: esos casos se **rechazan** y al estudiante se le dice por qué (por ejemplo "El certificado indica un RUT distinto al que ingresaste"), para que corrija y vuelva a enviar.
 - **RECHAZADA** → al estudiante se le dice qué le falta al certificado (nombre, profesional o fechas).
 
 ```

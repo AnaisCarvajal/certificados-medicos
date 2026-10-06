@@ -43,6 +43,11 @@ export interface Configuracion {
     confianzaParaRechazar: number;
     /** Máximo de páginas a pasar por OCR. */
     maxPaginasOcr: number;
+    /**
+     * Si es true, los casos dudosos quedan EN_REVISION para una persona. Si es false (por defecto, mientras
+     * no exista la pantalla de revisión), se rechazan diciéndole al estudiante por qué.
+     */
+    revisionManual: boolean;
   };
   notificaciones: {
     habilitadas: boolean;
@@ -126,6 +131,7 @@ export function cargarConfiguracion(): Configuracion {
       confianzaMinimaOcr: numero('OCR_CONFIANZA_MINIMA', 50),
       confianzaParaRechazar: numero('OCR_CONFIANZA_RECHAZO', 75),
       maxPaginasOcr: numero('OCR_MAX_PAGINAS', 3),
+      revisionManual: booleano('REVISION_MANUAL', false),
     },
     notificaciones: {
       habilitadas: booleano('NOTIFICACIONES_HABILITADAS', true),

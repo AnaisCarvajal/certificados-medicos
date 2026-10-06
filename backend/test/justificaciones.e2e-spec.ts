@@ -11,6 +11,7 @@ import {
   MENSAJES,
   ResultadoJustificacionSchema,
 } from '../src/contrato';
+import { MENSAJES_RECHAZO } from '../src/verificacion/verificador';
 import { crearPdfTexto } from './pdf-de-prueba';
 
 const CERTIFICADO = crearPdfTexto([
@@ -105,8 +106,8 @@ describe('Justificaciones (e2e)', () => {
     expect(body.observaciones[0]).toContain('Pedro Castillo');
   });
 
-  it('manda a revisión si el certificado trae otro RUT, sin decirle el motivo al estudiante', async () => {
-    // Otro archivo (otro hash) para probar solo la regla del RUT y no la de documento repetido.
+  it('sin revisión manual: rechaza diciendo por qué si el certificado trae otro RUT o ya lo usó otro RUT', async () => {
+    // Otro archivo (otro hash) para probar solo la regla del RUT.
     const otroCertificado = crearPdfTexto([
       'CLINICA DEL NORTE',
       'CERTIFICADO MEDICO',
@@ -114,20 +115,24 @@ describe('Justificaciones (e2e)', () => {
       'Anaís Valentina Rodríguez Pérez, RUT 12.345.678-5,',
       'fue atendida el 10/09/2026 y requiere reposo por 2 dias.',
     ]);
-    const { body } = await enviar(
+    const rutDistinto = await enviar(
       { ...CAMPOS, rut: '11.111.111-1', nrcs: ['41210'] },
       otroCertificado,
     ).expect(201);
-    expect(body.estado).toBe('EN_REVISION');
-    expect(JSON.stringify(body)).not.toContain('RUT');
+    expect(rutDistinto.body.estado).toBe('RECHAZADA');
+    expect(rutDistinto.body.observaciones).toEqual([
+      MENSAJES_RECHAZO.rutDistinto,
+    ]);
 
-    const { body: detalle } = await request(app.getHttpServer())
-      .get(`/api/admin/justificaciones/${body.id}`)
-      .set('x-admin-token', 'token-de-prueba')
-      .expect(200);
-    expect(detalle.notasInternas.join(' ')).toContain('RUT distinto');
-    // No se guarda el RUT ajeno que trae el certificado.
-    expect(JSON.stringify(detalle)).not.toContain('12345678-5');
+    // El primer certificado ya lo presentó el RUT 12.345.678-5.
+    const repetido = await enviar(
+      { ...CAMPOS, rut: '11.111.111-1', nrcs: ['41211'] },
+      CERTIFICADO,
+    ).expect(201);
+    expect(repetido.body.estado).toBe('RECHAZADA');
+    expect(repetido.body.observaciones).toContain(
+      MENSAJES_RECHAZO.documentoRepetido,
+    );
   });
 
   it('valida los campos y el archivo con el contrato', async () => {

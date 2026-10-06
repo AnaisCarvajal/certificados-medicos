@@ -28,6 +28,8 @@ import { AsignaturasService } from '../asignaturas/asignaturas.service';
 import { LectorDocumento } from '../verificacion/lector-documento';
 import {
   CRITERIOS_OBLIGATORIOS,
+  MENSAJES_RECHAZO,
+  MENSAJE_REVISION,
   type Lectura,
   type ResultadoCriterios,
   decidirEstado,
@@ -92,11 +94,13 @@ export class JustificacionesService {
       resultado,
       umbrales,
     );
-    if (repetidos.length && estado !== 'RECHAZADA') {
+    if (repetidos.length && umbrales.revisionManual && estado !== 'RECHAZADA') {
       estado = 'EN_REVISION';
-      observaciones = [
-        'Tu certificado quedó en revisión y una persona lo revisará.',
-      ];
+      observaciones = [MENSAJE_REVISION];
+    } else if (repetidos.length && !umbrales.revisionManual) {
+      estado = 'RECHAZADA';
+      // Sin revisión manual, decidirEstado nunca devuelve EN_REVISION: se suma este motivo a los que haya.
+      observaciones = [...observaciones, MENSAJES_RECHAZO.documentoRepetido];
     }
     if (!legible) {
       notasInternas.push(

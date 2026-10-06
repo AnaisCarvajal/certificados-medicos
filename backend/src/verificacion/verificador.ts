@@ -291,6 +291,12 @@ export interface Lectura {
 export interface UmbralesDecision {
   confianzaMinimaOcr: number;
   confianzaParaRechazar: number;
+  /**
+   * true: los casos dudosos quedan EN_REVISION para que los vea una persona.
+   * false (hoy): no hay revisión manual; los casos dudosos se RECHAZAN diciendo por qué,
+   * y el estudiante puede corregir y volver a enviar.
+   */
+  revisionManual: boolean;
 }
 
 export function esLegible(
@@ -310,8 +316,20 @@ export function esLegible(
 export const MENSAJE_REVISION =
   'No pudimos validar tu certificado automáticamente. Quedó en revisión y una persona lo revisará.';
 
+/** Motivos de rechazo cuando no hay revisión manual (`revisionManual: false`). Se le muestran al estudiante. */
+export const MENSAJES_RECHAZO = {
+  ilegible:
+    'No pudimos leer tu certificado. Sube el PDF original o una foto nítida, completa, bien iluminada y sin reflejos.',
+  rutDistinto:
+    'El certificado indica un RUT distinto al que ingresaste. Revisa que tu RUT esté bien escrito.',
+  fotoPocoClara:
+    'Si subiste una foto o un escaneo, intenta con una imagen más nítida o con el PDF original.',
+  documentoRepetido:
+    'Este mismo archivo ya fue presentado con otro RUT. Cada estudiante debe subir su propio certificado.',
+} as const;
+
 /**
- * Regla de decisión:
+ * Regla de decisión (con `revisionManual: true`; si es false, cada EN_REVISION se vuelve RECHAZADA con su motivo):
  *  - ilegible (foto borrosa, escaneo malo)                     → EN_REVISION
  *  - legible y cumple todo, pero el certificado trae otro RUT  → EN_REVISION (¿certificado de otra persona?)
  *  - legible y cumple todos los criterios obligatorios          → APROBADA
@@ -324,30 +342,50 @@ export function decidirEstado(
   umbrales: UmbralesDecision,
 ): { estado: Estado; legible: boolean; observaciones: string[] } {
   const legible = esLegible(lectura, umbrales);
+  const revision = {
+    estado: 'EN_REVISION' as const,
+    legible,
+    observaciones: [MENSAJE_REVISION],
+  };
+  const rechazo = (...observaciones: string[]) => ({
+    estado: 'RECHAZADA' as const,
+    legible,
+    observaciones,
+  });
+
   if (!legible) {
-    return {
-      estado: 'EN_REVISION',
-      legible,
-      observaciones: [MENSAJE_REVISION],
-    };
+    return umbrales.revisionManual
+      ? revision
+      : rechazo(MENSAJES_RECHAZO.ilegible);
   }
   const cumple = CRITERIOS_OBLIGATORIOS.every(
     (criterio) => resultado.criterios[criterio],
   );
-  if (cumple) {
-    return resultado.rutDistinto
-      ? { estado: 'EN_REVISION', legible, observaciones: [MENSAJE_REVISION] }
-      : { estado: 'APROBADA', legible, observaciones: [] };
+  if (cumple && !resultado.rutDistinto) {
+    return { estado: 'APROBADA', legible, observaciones: [] };
+  }
+  if (umbrales.revisionManual) {
+    if (cumple) {
+      return revision; // todo coincide, pero el certificado trae otro RUT
+    }
+    if (
+      lectura.metodo === 'ocr' &&
+      lectura.confianza < umbrales.confianzaParaRechazar
+    ) {
+      return revision; // el OCR pudo equivocarse: mejor que lo vea una persona
+    }
+    return rechazo(...resultado.faltantes);
+  }
+  // Sin revisión manual: se rechaza explicando TODO lo que falta, para corregir de una vez.
+  const motivos = [...resultado.faltantes];
+  if (resultado.rutDistinto) {
+    motivos.push(MENSAJES_RECHAZO.rutDistinto);
   }
   if (
     lectura.metodo === 'ocr' &&
     lectura.confianza < umbrales.confianzaParaRechazar
   ) {
-    return {
-      estado: 'EN_REVISION',
-      legible,
-      observaciones: [MENSAJE_REVISION],
-    };
+    motivos.push(MENSAJES_RECHAZO.fotoPocoClara);
   }
-  return { estado: 'RECHAZADA', legible, observaciones: resultado.faltantes };
+  return rechazo(...motivos);
 }
