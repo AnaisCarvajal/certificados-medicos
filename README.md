@@ -107,6 +107,20 @@ Los datos de salud son datos sensibles. Por eso:
 
 El lector está detrás de una interfaz (`backend/src/verificacion/lector-documento.ts`). Para probar un modelo de Hugging Face (p. ej. un OCR como TrOCR/GOT-OCR o un modelo visión-lenguaje que extraiga campos), se crea otra clase que extienda `LectorDocumento` y se cambia en `verificacion.module.ts`; el resto no cambia. Se partió con tesseract.js porque funciona en local, en español y sin servidor de modelos.
 
+## Panel de administración (`/admin`)
+
+En la misma URL del formulario, agregando `/admin` (por ejemplo `http://localhost:8080/admin` o `https://tu-app.onrender.com/admin`).
+Se entra con el `ADMIN_TOKEN` (en Docker local: `demo-local`; en Render: justificaciones-eic → Environment).
+
+- Lista con contadores por estado (que sirven de filtro) y búsqueda por nombre, RUT o folio.
+- Detalle de cada justificación: carrera, asignaturas, si ya se avisó a coordinación y lo que se le informó al estudiante.
+- Borrar una justificación, o **todas** escribiendo `BORRAR TODO` (para dejar la base limpia antes de una demo).
+- Enviar ahora los avisos pendientes.
+
+**Sin datos sensibles:** el backend entrega un resumen armado por lista blanca (`resumirJustificacion` en `shared/src/admin.schema.ts`):
+no incluye correos, nombre del profesional (tampoco dentro de los motivos de rechazo), lectura del certificado, hash ni PDF.
+El token se guarda solo en la pestaña (`sessionStorage`) y lo agrega a las peticiones `/api/admin/...` un interceptor de Angular.
+
 ## Para la persona que revisa (API)
 
 Requieren el header `x-admin-token: <ADMIN_TOKEN>`:
@@ -117,6 +131,9 @@ Requieren el header `x-admin-token: <ADMIN_TOKEN>`:
 | GET | `/api/admin/justificaciones/:id` | Detalle (criterios cumplidos, notas internas) |
 | GET | `/api/admin/justificaciones/:id/documento` | Ver el PDF |
 | PATCH | `/api/admin/justificaciones/:id/revision` | `{ "decision": "APROBADA" \| "RECHAZADA", "comentario": "…" }` |
+| GET | `/api/admin/panel/justificaciones` | Resumen sin datos sensibles (lo usa `/admin`) |
+| DELETE | `/api/admin/panel/justificaciones/:id` | Borrar una justificación |
+| POST | `/api/admin/panel/borrar-todo` | `{ "confirmacion": "BORRAR TODO" }` borra todas |
 | POST | `/api/admin/notificaciones/enviar` | Enviar ahora los avisos pendientes de licencias que ya empezaron (sin esperar las 08:00) → `{ correos, asignaturas }` |
 
 ## Cambiar piezas sin tocar el resto

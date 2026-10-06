@@ -20,6 +20,10 @@ export abstract class JustificacionesRepositorio {
   abstract buscarPorHashDocumento(
     sha256: string,
   ): Promise<RegistroJustificacion[]>;
+  /** Borra una justificación. Devuelve false si no existía. */
+  abstract eliminar(id: string): Promise<boolean>;
+  /** Borra todas las justificaciones. Devuelve cuántas había. */
+  abstract eliminarTodas(): Promise<number>;
 }
 
 export class MemoriaJustificacionesRepositorio extends JustificacionesRepositorio {
@@ -47,6 +51,16 @@ export class MemoriaJustificacionesRepositorio extends JustificacionesRepositori
     sha256: string,
   ): Promise<RegistroJustificacion[]> {
     return (await this.listar()).filter((r) => r.documento.sha256 === sha256);
+  }
+
+  async eliminar(id: string): Promise<boolean> {
+    return this.registros.delete(id);
+  }
+
+  async eliminarTodas(): Promise<number> {
+    const cantidad = this.registros.size;
+    this.registros.clear();
+    return cantidad;
   }
 }
 
@@ -85,6 +99,22 @@ export class ArchivoJsonJustificacionesRepositorio extends MemoriaJustificacione
   override async listar(filtro?: { estado?: Estado }) {
     await this.cargar();
     return super.listar(filtro);
+  }
+
+  override async eliminar(id: string): Promise<boolean> {
+    await this.cargar();
+    const eliminada = await super.eliminar(id);
+    if (eliminada) {
+      await this.persistir();
+    }
+    return eliminada;
+  }
+
+  override async eliminarTodas(): Promise<number> {
+    await this.cargar();
+    const cantidad = await super.eliminarTodas();
+    await this.persistir();
+    return cantidad;
   }
 
   private cargar(): Promise<void> {

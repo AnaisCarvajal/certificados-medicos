@@ -78,9 +78,12 @@ export class JustificacionesService {
     const notasInternas: string[] = [];
 
     // Un mismo PDF presentado por otro estudiante es una señal clara de certificado reutilizado.
+    // Los envíos RECHAZADOS no cuentan: si alguien se equivocó al escribir su RUT, fue rechazado y vuelve a
+    // enviar el mismo archivo con el RUT correcto, no se le debe bloquear. Un certificado que ya sirvió para
+    // aprobar a otro RUT sí se detecta.
     const repetidos = (
       await this.repositorio.buscarPorHashDocumento(sha256)
-    ).filter((r) => r.alumno.rut !== datos.rut);
+    ).filter((r) => r.alumno.rut !== datos.rut && r.estado !== 'RECHAZADA');
     if (repetidos.length) {
       notasInternas.push(
         `Documento idéntico presentado antes por otro RUT (${repetidos.map((r) => r.id).join(', ')}).`,
@@ -193,6 +196,30 @@ export class JustificacionesService {
       );
     }
     return this.almacen.leer(registro.documento.archivo);
+  }
+
+  /** Borra una justificación y, si quedaba, su PDF en revisión. */
+  async eliminar(id: string): Promise<void> {
+    const registro = await this.obtener(id);
+    if (registro.documento.archivo) {
+      await this.almacen.eliminar(registro.documento.archivo);
+    }
+    await this.repositorio.eliminar(id);
+    this.logger.log(`Justificación ${id} eliminada desde el panel`);
+  }
+
+  /** Borra TODAS las justificaciones y sus PDF (para dejar la BD limpia antes de una demo). */
+  async eliminarTodas(): Promise<{ eliminadas: number }> {
+    for (const registro of await this.repositorio.listar()) {
+      if (registro.documento.archivo) {
+        await this.almacen.eliminar(registro.documento.archivo);
+      }
+    }
+    const eliminadas = await this.repositorio.eliminarTodas();
+    this.logger.warn(
+      `Se eliminaron ${eliminadas} justificaciones desde el panel`,
+    );
+    return { eliminadas };
   }
 
   /** Decisión de la persona revisora. Tras decidir, se elimina el PDF guardado. */

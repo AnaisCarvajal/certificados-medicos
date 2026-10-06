@@ -114,6 +114,15 @@ describirSiHayBd('PostgreSQL', () => {
     ).toEqual([a.id]);
   });
 
+  it('borra una justificación por id', async () => {
+    const r = registro(`${prefijo}-borrar`, 'RECHAZADA', `${prefijo}-x`);
+    await repositorio.guardar(r);
+    expect(await repositorio.eliminar(r.id)).toBe(true);
+    expect(await repositorio.eliminar(r.id)).toBe(false);
+    expect(await repositorio.buscarPorId(r.id)).toBeUndefined();
+    // (eliminarTodas no se prueba aquí: borraría los datos de la BD que uses para probar).
+  });
+
   it('guarda, lee y borra el PDF en revisión', async () => {
     const pdf = new TextEncoder().encode('%PDF-1.7 prueba');
     const referencia = await almacen.guardar(`${prefijo}-doc`, pdf);

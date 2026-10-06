@@ -7,7 +7,9 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import {
+  CONFIRMACION_BORRAR_TODO,
   ListaAsignaturasSchema,
+  ListaResumenSchema,
   MENSAJES,
   ResultadoJustificacionSchema,
 } from '../src/contrato';
@@ -124,6 +126,13 @@ describe('Justificaciones (e2e)', () => {
       MENSAJES_RECHAZO.rutDistinto,
     ]);
 
+    // Corrige su RUT y vuelve a subir el MISMO archivo: el intento rechazado no lo bloquea.
+    const corregido = await enviar(
+      { ...CAMPOS, nrcs: ['41210'] },
+      otroCertificado,
+    ).expect(201);
+    expect(corregido.body.estado).toBe('APROBADA');
+
     // El primer certificado ya lo presentó el RUT 12.345.678-5.
     const repetido = await enviar(
       { ...CAMPOS, rut: '11.111.111-1', nrcs: ['41211'] },
@@ -177,10 +186,10 @@ describe('Justificaciones (e2e)', () => {
       .post('/api/admin/notificaciones/enviar')
       .set('x-admin-token', 'token-de-prueba')
       .expect(200);
-    // La aprobada tiene 2 asignaturas de 2 coordinadores; la rechazada no se avisa.
-    expect(body).toEqual({ correos: 2, asignaturas: 2 });
+    // Aprobadas: una con 2 asignaturas (2 coordinadores) y la corregida con 1; las rechazadas no se avisan.
+    expect(body).toEqual({ correos: 3, asignaturas: 3 });
     const correos = await readdir(join(carpeta, 'outbox'));
-    expect(correos).toHaveLength(2);
+    expect(correos).toHaveLength(3);
     expect(correos.join(' ')).toContain('coordinacion.fundamentos@example.com');
     expect(correos.join(' ')).toContain(
       'coordinacion.medquirurgica@example.com',
@@ -190,5 +199,52 @@ describe('Justificaciones (e2e)', () => {
       .set('x-admin-token', 'token-de-prueba')
       .expect(200);
     expect(otraVez).toEqual({ correos: 0, asignaturas: 0 });
+  });
+
+  describe('panel de administración', () => {
+    const admin = (
+      metodo: 'get' | 'post' | 'delete',
+      ruta: string,
+      token = 'token-de-prueba',
+    ) =>
+      request(app.getHttpServer())
+        [metodo](`/api/admin/panel${ruta}`)
+        .set('x-admin-token', token);
+
+    it('exige el token', async () => {
+      await admin('get', '/justificaciones', 'otro-token').expect(403);
+    });
+
+    it('lista solo el resumen, sin datos sensibles', async () => {
+      const { body } = await admin('get', '/justificaciones').expect(200);
+      const lista = ListaResumenSchema.parse(body);
+      expect(lista.length).toBeGreaterThan(0);
+      const texto = JSON.stringify(body);
+      expect(texto).not.toContain('@'); // ni correo del estudiante ni de coordinación
+      expect(texto).not.toContain('Juan Soto'); // ni el profesional...
+      expect(texto).not.toContain('Pedro Castillo'); // ...ni siquiera dentro de un motivo de rechazo
+      expect(texto).toContain('nombre oculto');
+      expect(texto).not.toContain('sha256');
+      expect(texto).not.toContain('notasInternas');
+      expect(texto).not.toContain('verificacion');
+      const aprobada = lista.find((r) => r.estado === 'APROBADA')!;
+      expect(aprobada.asignaturas[0]).toMatchObject({ avisada: true });
+    });
+
+    it('borra una justificación y luego todas (con confirmación)', async () => {
+      const { body: antes } = await admin('get', '/justificaciones');
+      await admin('delete', `/justificaciones/${antes[0].id}`).expect(204);
+      await admin('delete', `/justificaciones/${antes[0].id}`).expect(404);
+
+      await admin('post', '/borrar-todo')
+        .send({ confirmacion: 'borrar' })
+        .expect(400);
+      const { body: resultado } = await admin('post', '/borrar-todo')
+        .send({ confirmacion: CONFIRMACION_BORRAR_TODO })
+        .expect(200);
+      expect(resultado).toEqual({ eliminadas: antes.length - 1 });
+      const { body: despues } = await admin('get', '/justificaciones');
+      expect(despues).toEqual([]);
+    });
   });
 });

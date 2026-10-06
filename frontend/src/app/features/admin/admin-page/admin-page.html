@@ -1,0 +1,211 @@
+<main class="panel">
+  <header class="cabecera">
+    <div>
+      <p class="sello">EIC · UCN — uso interno</p>
+      <h1 class="titulo">Justificaciones</h1>
+      <p class="nota">
+        Este panel no muestra correos, nombre del profesional, diagnósticos ni certificados.
+      </p>
+    </div>
+    @if (sesion.token()) {
+      <button type="button" class="enlace" (click)="salir()">Salir</button>
+    }
+  </header>
+
+  @if (!sesion.token()) {
+    <form class="ingreso" (submit)="$event.preventDefault(); entrar(token.value)">
+      <label class="etiqueta" for="token">Token de administración</label>
+      <p class="ayuda">
+        En Render: justificaciones-eic → Environment → ADMIN_TOKEN. En Docker local:
+        <span class="mono">demo-local</span>.
+      </p>
+      <div class="fila">
+        <input #token id="token" class="campo" type="password" autocomplete="off" />
+        <button class="boton" type="submit">Entrar</button>
+      </div>
+      @if (error(); as mensaje) {
+        <p class="error" role="alert">{{ mensaje }}</p>
+      }
+    </form>
+  } @else {
+    <nav class="contadores" aria-label="Filtrar por estado">
+      @for (f of filtros; track f.valor) {
+        <button
+          type="button"
+          class="contador"
+          [attr.data-estado]="f.valor"
+          [class.contador--activo]="filtro() === f.valor"
+          [attr.aria-pressed]="filtro() === f.valor"
+          (click)="filtro.set(f.valor)"
+        >
+          <span class="contador__numero">{{ conteo()[f.valor] }}</span>
+          <span class="contador__texto">{{ f.texto }}</span>
+        </button>
+      }
+    </nav>
+
+    <div class="herramientas">
+      <input
+        #buscador
+        type="search"
+        class="campo campo--buscar"
+        placeholder="Buscar por nombre, RUT o folio"
+        aria-label="Buscar por nombre, RUT o folio"
+        [value]="busqueda()"
+        (input)="busqueda.set(buscador.value)"
+      />
+      <button type="button" class="boton boton--linea" [disabled]="cargando()" (click)="cargar()">
+        {{ cargando() ? 'Actualizando…' : 'Actualizar' }}
+      </button>
+      <button type="button" class="boton boton--linea" (click)="enviarAvisos()">
+        Enviar avisos pendientes
+      </button>
+    </div>
+
+    @if (aviso(); as mensaje) {
+      <p class="aviso" role="status">{{ mensaje }}</p>
+    }
+    @if (error(); as mensaje) {
+      <p class="error" role="alert">{{ mensaje }}</p>
+    }
+
+    @if (visibles().length) {
+      <table class="tabla">
+        <thead>
+          <tr>
+            <th scope="col">Enviada</th>
+            <th scope="col">Estudiante</th>
+            <th scope="col">Asignaturas</th>
+            <th scope="col">Licencia</th>
+            <th scope="col">Estado</th>
+            <th scope="col"><span class="solo-lector">Acciones</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of visibles(); track r.id) {
+            <tr class="registro" [attr.data-estado]="r.estado">
+              <td data-label="Enviada">{{ fechaHora(r.creadaEn) }}</td>
+              <td data-label="Estudiante">
+                <strong>{{ r.alumno.nombreCompleto }}</strong>
+                <span class="mono">{{ rut(r.alumno.rut) }}</span>
+              </td>
+              <td data-label="Asignaturas">
+                {{ r.asignaturas.length }}
+                <span class="tenue">· {{ avisadas(r) }} avisada(s)</span>
+              </td>
+              <td data-label="Licencia">
+                {{ fecha(r.fechaDesde) }}
+                @if (r.fechaHasta && r.fechaHasta !== r.fechaDesde) {
+                  al {{ fecha(r.fechaHasta) }}
+                }
+              </td>
+              <td data-label="Estado">
+                <span class="estado" [attr.data-estado]="r.estado">{{ etiquetas[r.estado] }}</span>
+              </td>
+              <td class="acciones">
+                <button
+                  type="button"
+                  class="enlace"
+                  [attr.aria-expanded]="abierta() === r.id"
+                  (click)="alternar(r.id)"
+                >
+                  {{ abierta() === r.id ? 'Cerrar' : 'Ver' }}
+                </button>
+              </td>
+            </tr>
+            @if (abierta() === r.id) {
+              <tr class="detalle">
+                <td colspan="6">
+                  <dl class="datos">
+                    <dt>Folio</dt>
+                    <dd class="mono">{{ r.id }}</dd>
+                    <dt>Carrera</dt>
+                    <dd>{{ carrera(r.carrera) }}</dd>
+                  </dl>
+                  <h2 class="subtitulo">Asignaturas</h2>
+                  <ul class="lista">
+                    @for (a of r.asignaturas; track a.nrc) {
+                      <li>
+                        {{ a.nombre }} <span class="mono">· NRC {{ a.nrc }}</span>
+                        <span class="tenue">
+                          @if (a.avisada && a.avisadaEn) {
+                            — coordinación avisada el {{ fechaHora(a.avisadaEn) }}
+                          } @else if (r.estado === 'APROBADA') {
+                            — aviso pendiente
+                          }
+                        </span>
+                      </li>
+                    }
+                  </ul>
+                  @if (r.observaciones.length) {
+                    <h2 class="subtitulo">Lo que se le informó al estudiante</h2>
+                    <ul class="lista">
+                      @for (o of r.observaciones; track $index) {
+                        <li>{{ o }}</li>
+                      }
+                    </ul>
+                  }
+                  <div class="fila fila--borrar">
+                    @if (confirmandoBorrar() === r.id) {
+                      <span>¿Borrar esta justificación? No se puede deshacer.</span>
+                      <button type="button" class="boton boton--peligro" (click)="borrar(r)">
+                        Sí, borrar
+                      </button>
+                      <button type="button" class="enlace" (click)="confirmandoBorrar.set(null)">
+                        Cancelar
+                      </button>
+                    } @else {
+                      <button
+                        type="button"
+                        class="boton boton--linea boton--rojo"
+                        (click)="confirmandoBorrar.set(r.id)"
+                      >
+                        Borrar justificación
+                      </button>
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    } @else if (!cargando()) {
+      <p class="vacio">
+        {{
+          registros().length
+            ? 'Ninguna justificación coincide con el filtro.'
+            : 'No hay justificaciones guardadas.'
+        }}
+      </p>
+    }
+
+    <section class="peligro" aria-labelledby="peligro-titulo">
+      <h2 id="peligro-titulo" class="subtitulo">Borrar todas las justificaciones</h2>
+      <p class="ayuda">
+        Deja la base de datos vacía, por ejemplo antes de una demostración. No se puede deshacer.
+      </p>
+      <label class="etiqueta" for="confirmar-todo">
+        Escribe <span class="mono">{{ confirmacionBorrarTodo }}</span> para confirmar
+      </label>
+      <div class="fila">
+        <input
+          #confirmar
+          id="confirmar-todo"
+          class="campo"
+          autocomplete="off"
+          [value]="textoBorrarTodo()"
+          (input)="textoBorrarTodo.set(confirmar.value)"
+        />
+        <button
+          type="button"
+          class="boton boton--peligro"
+          [disabled]="textoBorrarTodo() !== confirmacionBorrarTodo || !conteo().TODAS"
+          (click)="borrarTodo()"
+        >
+          Borrar todo
+        </button>
+      </div>
+    </section>
+  }
+</main>

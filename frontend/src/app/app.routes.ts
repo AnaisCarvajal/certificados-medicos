@@ -9,5 +9,11 @@ export const routes: Routes = [
         (m) => m.JustificacionPage,
       ),
   },
+  {
+    // Panel interno: no tiene enlace desde el formulario y sin el token no muestra nada.
+    path: 'admin',
+    title: 'Administración · Justificaciones',
+    loadComponent: () => import('./features/admin/admin-page/admin-page').then((m) => m.AdminPage),
+  },
   { path: '**', redirectTo: '' },
 ];

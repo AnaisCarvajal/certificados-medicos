@@ -1,0 +1,343 @@
+/* Dirección: libro de registro administrativo. Reglas gruesas, cifras grandes, folios en mono,
+   el estado como una franja de color a la izquierda de cada fila. Misma paleta del formulario. */
+
+:host {
+  --aprobada: var(--accent);
+  --rechazada: var(--danger);
+  --revision: var(--warning);
+  display: block;
+}
+
+.panel {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 32px 16px 64px;
+}
+
+.cabecera {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 4px solid var(--text);
+}
+
+.sello {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.titulo {
+  margin: 4px 0 6px;
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: clamp(34px, 6vw, 52px);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.nota,
+.ayuda,
+.tenue {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-hint);
+}
+
+.mono {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.92em;
+}
+
+/* ── Controles ─────────────────────────────────────────── */
+.fila,
+.herramientas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.campo {
+  min-height: 44px;
+  min-width: 0;
+  padding: 0 12px;
+  border: 1px solid var(--input-line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+
+  &:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+}
+
+.campo--buscar {
+  flex: 1 1 260px;
+}
+
+.boton {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 2px solid var(--accent);
+  border-radius: 4px;
+  background: var(--accent);
+  color: #ffffff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.boton--linea {
+  background: transparent;
+  color: var(--accent);
+}
+
+.boton--rojo {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.boton--peligro {
+  border-color: var(--danger);
+  background: var(--danger);
+}
+
+.enlace {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.etiqueta {
+  font-weight: 600;
+}
+
+.ingreso {
+  display: grid;
+  gap: 10px;
+  max-width: 520px;
+  margin-top: 28px;
+}
+
+.aviso,
+.error {
+  margin: 16px 0 0;
+  padding: 10px 14px;
+  border-left: 4px solid var(--accent);
+  background: var(--success-bg);
+}
+
+.error {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+/* ── Contadores (también son los filtros) ───────────────── */
+.contadores {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 24px 0 20px;
+  border-bottom: 1px solid var(--text);
+}
+
+.contador {
+  display: grid;
+  justify-items: start;
+  padding: 10px 12px 12px;
+  border: 0;
+  border-top: 4px solid transparent;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--ghost-hover);
+  }
+}
+
+.contador--activo {
+  border-top-color: var(--text);
+  background: var(--surface);
+}
+
+.contador__numero {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.contador__texto {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+/* ── Tabla ─────────────────────────────────────────────── */
+.tabla {
+  width: 100%;
+  margin-top: 20px;
+  border-collapse: collapse;
+  background: var(--surface);
+  font-size: 15px;
+
+  th {
+    padding: 10px 12px;
+    border-bottom: 2px solid var(--text);
+    font-size: 13px;
+    text-align: left;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  td {
+    padding: 12px;
+    border-bottom: 1px solid var(--divider);
+    vertical-align: top;
+  }
+
+  strong {
+    display: block;
+    font-weight: 600;
+  }
+}
+
+.registro td:first-child {
+  border-left: 5px solid var(--estado, var(--divider));
+}
+
+[data-estado='APROBADA'] {
+  --estado: var(--aprobada);
+}
+
+[data-estado='RECHAZADA'] {
+  --estado: var(--rechazada);
+}
+
+[data-estado='EN_REVISION'] {
+  --estado: var(--revision);
+}
+
+.estado {
+  font-weight: 700;
+  color: var(--estado);
+}
+
+.acciones {
+  text-align: right;
+}
+
+.detalle td {
+  padding: 4px 16px 20px 22px;
+  background: var(--option-hover);
+}
+
+.datos {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 12px 0;
+
+  dt {
+    font-weight: 600;
+  }
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.subtitulo {
+  margin: 16px 0 6px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.lista {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.fila--borrar {
+  margin-top: 16px;
+}
+
+.vacio {
+  margin: 32px 0;
+  color: var(--text-muted);
+}
+
+.peligro {
+  display: grid;
+  gap: 8px;
+  margin-top: 48px;
+  padding-top: 8px;
+  border-top: 4px solid var(--danger);
+}
+
+.solo-lector {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* ── Móvil: cada fila de la tabla se vuelve una ficha ───── */
+@media (max-width: 720px) {
+  .contadores {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .tabla thead {
+    display: none;
+  }
+
+  .tabla tr,
+  .tabla td {
+    display: block;
+  }
+
+  .registro {
+    border-left: 5px solid var(--estado);
+  }
+
+  .registro td,
+  .registro td:first-child {
+    padding: 4px 12px;
+    border: 0;
+  }
+
+  .registro td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--text-hint);
+  }
+
+  .acciones {
+    text-align: left;
+    border-bottom: 1px solid var(--divider) !important;
+  }
+}

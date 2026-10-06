@@ -66,6 +66,21 @@ export class PostgresJustificacionesRepositorio extends JustificacionesRepositor
     );
   }
 
+  async eliminar(id: string): Promise<boolean> {
+    await prepararEsquema(this.pool);
+    const { rowCount } = await this.pool.query(
+      'DELETE FROM justificaciones WHERE id = $1',
+      [id],
+    );
+    return (rowCount ?? 0) > 0;
+  }
+
+  async eliminarTodas(): Promise<number> {
+    await prepararEsquema(this.pool);
+    const { rowCount } = await this.pool.query('DELETE FROM justificaciones');
+    return rowCount ?? 0;
+  }
+
   /** Cada fila se valida con el schema del contrato: si alguien edita la BD a mano, se nota al leer. */
   private async consultar(
     sql: string,

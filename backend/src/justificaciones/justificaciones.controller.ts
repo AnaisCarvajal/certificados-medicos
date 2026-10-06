@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -18,6 +19,8 @@ import { AdminGuard } from '../comun/admin.guard';
 import { MultipartPipe } from '../comun/multipart.pipe';
 import { ZodValidationPipe } from '../comun/zod-validation.pipe';
 import {
+  type BorrarTodo,
+  BorrarTodoSchema,
   DOCUMENTO,
   EstadoSchema,
   type Estado,
@@ -26,8 +29,10 @@ import {
   MAX_BYTES_DOCUMENTO,
   type RegistroJustificacion,
   type ResultadoJustificacion,
+  type ResumenJustificacion,
   type Revision,
   RevisionSchema,
+  resumirJustificacion,
 } from '../contrato';
 import {
   type ArchivoSubido,
@@ -107,5 +112,42 @@ export class AdminJustificacionesController {
     @Body(new ZodValidationPipe(RevisionSchema)) revision: Revision,
   ): Promise<RegistroJustificacion> {
     return this.justificaciones.revisar(id, revision);
+  }
+}
+
+/**
+ * Panel de administración (pantalla /admin). Devuelve el RESUMEN sin datos sensibles
+ * (`resumirJustificacion` en el contrato) y permite borrar. Requiere `x-admin-token`.
+ */
+@Controller('admin/panel')
+@UseGuards(AdminGuard)
+export class AdminPanelController {
+  constructor(private readonly justificaciones: JustificacionesService) {}
+
+  /** GET /api/admin/panel/justificaciones?estado=APROBADA */
+  @Get('justificaciones')
+  async listar(
+    @Query('estado', new ZodValidationPipe(EstadoSchema.optional()))
+    estado: Estado | undefined,
+  ): Promise<ResumenJustificacion[]> {
+    return (await this.justificaciones.listar(estado)).map(
+      resumirJustificacion,
+    );
+  }
+
+  /** DELETE /api/admin/panel/justificaciones/:id */
+  @Delete('justificaciones/:id')
+  @HttpCode(204)
+  eliminar(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    return this.justificaciones.eliminar(id);
+  }
+
+  /** POST /api/admin/panel/borrar-todo  { "confirmacion": "BORRAR TODO" } */
+  @Post('borrar-todo')
+  @HttpCode(200)
+  eliminarTodas(
+    @Body(new ZodValidationPipe(BorrarTodoSchema)) _confirmacion: BorrarTodo,
+  ): Promise<{ eliminadas: number }> {
+    return this.justificaciones.eliminarTodas();
   }
 }

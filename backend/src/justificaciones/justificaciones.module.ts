@@ -9,6 +9,7 @@ import {
 } from './almacen-documentos';
 import {
   AdminJustificacionesController,
+  AdminPanelController,
   JustificacionesController,
 } from './justificaciones.controller';
 import {
@@ -30,7 +31,11 @@ import {
 
 @Module({
   imports: [AsignaturasModule, VerificacionModule],
-  controllers: [JustificacionesController, AdminJustificacionesController],
+  controllers: [
+    JustificacionesController,
+    AdminJustificacionesController,
+    AdminPanelController,
+  ],
   providers: [
     JustificacionesService,
     {
