@@ -7,9 +7,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
+import { Subject } from 'rxjs';
 import { CONFIGURACION, type Configuracion } from '../config/configuracion';
 import {
   DOCUMENTO,
+  type AsignaturaCatalogo,
   type Estado,
   type JustificacionDatos,
   MAX_BYTES_DOCUMENTO,
@@ -17,6 +19,9 @@ import {
   type RegistroJustificacion,
   type ResultadoJustificacion,
   type Revision,
+  TEXTOS_ACEPTACION,
+  formatearFecha,
+  rangosSeTraslapan,
   tieneFirmaPdf,
 } from '../contrato';
 import { AsignaturasService } from '../asignaturas/asignaturas.service';
@@ -42,6 +47,13 @@ export interface ArchivoSubido {
 export class JustificacionesService {
   private readonly logger = new Logger(JustificacionesService.name);
 
+  /**
+   * Emite cada justificación que queda APROBADA (automáticamente o por la persona revisora).
+   * `NotificacionesService` se suscribe para avisar de inmediato si la licencia está en curso.
+   * Se usa un Subject (patrón observador) para no crear una dependencia circular entre módulos.
+   */
+  readonly aprobadas = new Subject<RegistroJustificacion>();
+
   constructor(
     @Inject(CONFIGURACION) private readonly config: Configuracion,
     private readonly repositorio: JustificacionesRepositorio,
@@ -55,27 +67,8 @@ export class JustificacionesService {
     archivo: ArchivoSubido | undefined,
   ): Promise<ResultadoJustificacion> {
     const pdf = this.validarArchivo(archivo);
-    const asignatura = await this.asignaturas.buscarPorNrc(datos.nrc);
-    if (!asignatura) {
-      throw new BadRequestException({
-        message: 'Revisa los datos del formulario',
-        errores: { nrc: 'La asignatura seleccionada no existe' },
-      });
-    }
-
-    // Evita duplicados: misma persona, misma asignatura y misma fecha (salvo que la anterior fuera rechazada).
-    const previa = (await this.repositorio.listar()).find(
-      (r) =>
-        r.alumno.rut === datos.rut &&
-        r.asignatura.nrc === datos.nrc &&
-        r.fechaDesde === datos.fechaDesde &&
-        r.estado !== 'RECHAZADA',
-    );
-    if (previa) {
-      throw new ConflictException({
-        message: `Ya enviaste una justificación para esta asignatura y fecha (folio ${previa.id}).`,
-      });
-    }
+    const asignaturas = await this.buscarAsignaturas(datos.nrcs);
+    await this.evitarDuplicados(datos);
 
     const id = randomUUID();
     const ahora = new Date().toISOString();
@@ -121,10 +114,16 @@ export class JustificacionesService {
       actualizadaEn: ahora,
       estado,
       motivo: datos.motivo,
-      alumno: { nombreCompleto: datos.nombreCompleto, rut: datos.rut },
+      alumno: {
+        nombreCompleto: datos.nombreCompleto,
+        rut: datos.rut,
+        correo: datos.correo,
+      },
       carrera: datos.carrera,
-      asignatura,
-      tipoActividad: datos.tipoActividad,
+      asignaturas: asignaturas.map((asignatura) => ({
+        ...asignatura,
+        notificacion: { enviada: false },
+      })),
       fechaDesde: datos.fechaDesde,
       fechaHasta: datos.fechaHasta,
       nombreProfesional: datos.nombreProfesional,
@@ -146,12 +145,20 @@ export class JustificacionesService {
       },
       observaciones,
       notasInternas,
-      notificacion: { enviada: false },
+      aceptaciones: {
+        version: TEXTOS_ACEPTACION.version,
+        declaracionVeraz: datos.declaracionVeraz,
+        consentimientoDatos: datos.consentimientoDatos,
+        aceptadasEn: ahora,
+      },
     };
     await this.repositorio.guardar(registro);
     this.logger.log(
-      `Justificación ${id}: ${estado} (${lectura.metodo}, confianza ${lectura.confianza})`,
+      `Justificación ${id}: ${estado} (${lectura.metodo}, confianza ${lectura.confianza}, ${asignaturas.length} asignatura(s))`,
     );
+    if (estado === 'APROBADA') {
+      this.aprobadas.next(registro);
+    }
 
     return { id, estado, observaciones, creadaEn: ahora };
   }
@@ -201,10 +208,65 @@ export class JustificacionesService {
       observaciones: revision.comentario
         ? [revision.comentario]
         : registro.observaciones,
-      notificacion: { enviada: false },
+      // El estado de aviso de cada asignatura se conserva: nunca se avisa dos veces lo mismo.
     };
     await this.repositorio.guardar(actualizado);
+    if (actualizado.estado === 'APROBADA') {
+      this.aprobadas.next(actualizado);
+    }
     return actualizado;
+  }
+
+  /** Todas las asignaturas deben existir en el catálogo; si no, 400 indicando cuáles. */
+  private async buscarAsignaturas(
+    nrcs: readonly string[],
+  ): Promise<AsignaturaCatalogo[]> {
+    const encontradas = await Promise.all(
+      nrcs.map((nrc) => this.asignaturas.buscarPorNrc(nrc)),
+    );
+    const faltantes = nrcs.filter((_, i) => !encontradas[i]);
+    if (faltantes.length) {
+      throw new BadRequestException({
+        message: 'Revisa los datos del formulario',
+        errores: {
+          nrcs: `No existe la asignatura con NRC ${faltantes.join(', ')}`,
+        },
+      });
+    }
+    return encontradas as AsignaturaCatalogo[];
+  }
+
+  /**
+   * Evita duplicados: la misma persona no puede justificar dos veces la misma asignatura en días que se
+   * traslapan (p. ej. licencia del 1 al 3 y otra del 2 al 4), salvo que la anterior haya sido rechazada.
+   */
+  private async evitarDuplicados(datos: JustificacionDatos): Promise<void> {
+    for (const previa of await this.repositorio.listar()) {
+      if (
+        previa.alumno.rut !== datos.rut ||
+        previa.estado === 'RECHAZADA' ||
+        !rangosSeTraslapan(
+          previa.fechaDesde,
+          previa.fechaHasta,
+          datos.fechaDesde,
+          datos.fechaHasta,
+        )
+      ) {
+        continue;
+      }
+      const repetidas = previa.asignaturas.filter((a) =>
+        datos.nrcs.includes(a.nrc),
+      );
+      if (repetidas.length) {
+        const dias =
+          previa.fechaHasta && previa.fechaHasta !== previa.fechaDesde
+            ? `del ${formatearFecha(previa.fechaDesde)} al ${formatearFecha(previa.fechaHasta)}`
+            : `el ${formatearFecha(previa.fechaDesde)}`;
+        throw new ConflictException({
+          message: `Ya justificaste ${repetidas.map((a) => a.nombre).join(', ')} para días que se cruzan con esta licencia (${dias}, folio ${previa.id}).`,
+        });
+      }
+    }
   }
 
   private validarArchivo(archivo: ArchivoSubido | undefined): Uint8Array {

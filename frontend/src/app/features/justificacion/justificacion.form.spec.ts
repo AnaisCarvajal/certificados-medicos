@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { NonNullableFormBuilder } from '@angular/forms';
-import { JustificacionSchema, MENSAJES, MENSAJES_DOCUMENTO } from '@shared';
+import { CODIGOS_CARRERA, JustificacionSchema, MENSAJES, MENSAJES_DOCUMENTO } from '@shared';
 import { createJustificacionForm } from './justificacion.form';
 
 function buildForm() {
@@ -12,6 +12,8 @@ describe('createJustificacionForm', () => {
     const form = buildForm();
     expect(form.invalid).toBe(true);
     expect(form.controls.nombreCompleto.errors).toEqual({ schema: MENSAJES.requerido });
+    expect(form.controls.nrcs.errors).toEqual({ schema: MENSAJES.asignaturas });
+    expect(form.controls.declaracionVeraz.errors).toEqual({ schema: MENSAJES.declaracion });
     expect(form.controls.fechaHasta.valid).toBe(true);
   });
 
@@ -23,6 +25,14 @@ describe('createJustificacionForm', () => {
     expect(form.controls.rut.valid).toBe(true);
   });
 
+  it('solo acepta el correo institucional', () => {
+    const form = buildForm();
+    form.controls.correo.setValue('anais@gmail.com');
+    expect(form.controls.correo.errors).toEqual({ schema: MENSAJES.correo });
+    form.controls.correo.setValue('anais.rodriguez@alumnos.ucn.cl');
+    expect(form.controls.correo.valid).toBe(true);
+  });
+
   it('exige nombre y apellido', () => {
     const form = buildForm();
     form.controls.nombreProfesional.setValue('Juan');
@@ -31,10 +41,23 @@ describe('createJustificacionForm', () => {
     expect(form.controls.nombreProfesional.valid).toBe(true);
   });
 
-  it('solo acepta un NRC de 5 dígitos y carreras de la lista', () => {
+  it('el FormArray de asignaturas exige al menos una y no acepta repetidas', () => {
+    const fb = TestBed.inject(NonNullableFormBuilder);
+    const form = createJustificacionForm(fb);
+    const nrcs = form.controls.nrcs;
+    nrcs.push(fb.control('21345'));
+    expect(nrcs.valid).toBe(true);
+    nrcs.push(fb.control('21345'));
+    expect(nrcs.errors).toEqual({ schema: MENSAJES.asignaturaRepetida });
+    nrcs.removeAt(1);
+    nrcs.push(fb.control('123'));
+    expect(nrcs.errors).toEqual({ schema: MENSAJES.nrc });
+    nrcs.clear();
+    expect(nrcs.errors).toEqual({ schema: MENSAJES.asignaturas });
+  });
+
+  it('solo acepta carreras de la lista', () => {
     const form = buildForm();
-    form.controls.nrc.setValue('123');
-    expect(form.controls.nrc.errors).toEqual({ schema: MENSAJES.nrc });
     form.controls.carrera.setValue('MEDICINA');
     expect(form.controls.carrera.errors).toEqual({ schema: MENSAJES.carrera });
   });
@@ -56,21 +79,27 @@ describe('createJustificacionForm', () => {
   });
 
   it('produce datos normalizados que el backend acepta tal cual', () => {
-    const form = buildForm();
+    const fb = TestBed.inject(NonNullableFormBuilder);
+    const form = createJustificacionForm(fb);
+    form.controls.nrcs.push(fb.control('21345'));
+    form.controls.nrcs.push(fb.control('21346'));
     form.patchValue({
       nombreCompleto: '  Anaís   Rodríguez ',
       rut: '12.345.678-5',
-      carrera: 'ICCI',
-      nrc: '21345',
+      correo: 'Anais.Rodriguez@alumnos.ucn.cl',
+      carrera: CODIGOS_CARRERA[0],
       nombreProfesional: 'Juan Soto',
       fechaDesde: '2026-09-10',
-      tipoActividad: 'Cátedra',
+      declaracionVeraz: true,
+      consentimientoDatos: true,
     });
     const { documento, ...campos } = form.getRawValue();
     const datos = JustificacionSchema.parse(campos);
     expect(datos).toMatchObject({
       nombreCompleto: 'Anaís Rodríguez',
       rut: '12345678-5',
+      correo: 'anais.rodriguez@alumnos.ucn.cl',
+      nrcs: ['21345', '21346'],
       fechaHasta: undefined,
     });
     expect(JustificacionSchema.parse(datos)).toEqual(datos);

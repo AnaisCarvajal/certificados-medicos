@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { AdminGuard } from '../comun/admin.guard';
+import { MultipartPipe } from '../comun/multipart.pipe';
 import { ZodValidationPipe } from '../comun/zod-validation.pipe';
 import {
   DOCUMENTO,
@@ -38,7 +39,10 @@ import {
 export class JustificacionesController {
   constructor(private readonly justificaciones: JustificacionesService) {}
 
-  /** POST /api/justificaciones (multipart: campos de `JustificacionSchema` + archivo `documento` en PDF). */
+  /**
+   * POST /api/justificaciones (multipart: campos de `JustificacionSchema` + archivo `documento` en PDF).
+   * `nrcs` se envía repetido (una vez por asignatura) y las casillas como "true".
+   */
   @Post()
   @HttpCode(201)
   @UseInterceptors(
@@ -48,7 +52,14 @@ export class JustificacionesController {
     }),
   )
   crear(
-    @Body(new ZodValidationPipe(JustificacionSchema)) datos: JustificacionDatos,
+    @Body(
+      new MultipartPipe({
+        listas: ['nrcs'],
+        booleanos: ['declaracionVeraz', 'consentimientoDatos'],
+      }),
+      new ZodValidationPipe(JustificacionSchema),
+    )
+    datos: JustificacionDatos,
     @UploadedFile() archivo: ArchivoSubido | undefined,
   ): Promise<ResultadoJustificacion> {
     return this.justificaciones.crear(datos, archivo);

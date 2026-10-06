@@ -82,11 +82,20 @@
               Certificado validado
             </p>
             <p class="success-text">
-              Gracias, {{ form.controls.nombreCompleto.value }}. Tu justificación
-              @if (asignaturaEnviada(); as asignatura) {
-                de <strong>{{ etiquetaAsignatura(asignatura) }}</strong>
-              }
-              fue aprobada. Avisaremos a la coordinación de la asignatura.
+              Gracias, {{ form.controls.nombreCompleto.value }}. Tu justificación fue aprobada.
+              Avisaremos a la coordinación de cada asignatura que tu licencia cubre los días
+              completos.
+            </p>
+            @if (asignaturasEnviadas().length) {
+              <ul class="observaciones">
+                @for (asignatura of asignaturasEnviadas(); track asignatura.nrc) {
+                  <li>{{ etiquetaAsignatura(asignatura) }}</li>
+                }
+              </ul>
+            }
+            <p class="card__text">
+              Recuerda: mientras dure tu licencia no debes asistir a ninguna actividad académica
+              (clases, talleres ni evaluaciones).
             </p>
           }
           @case ('EN_REVISION') {
@@ -182,7 +191,11 @@
             El certificado se revisa automáticamente: debe indicar <strong>tu nombre</strong>, el
             <strong>nombre del profesional</strong> y las <strong>fechas</strong> que ingreses aquí.
           </p>
-          <p class="card__text">Recordar que es un formulario por asignatura.</p>
+          <p class="card__text">
+            Puedes justificar <strong>varias asignaturas en un mismo envío</strong>. La licencia
+            cubre <strong>días completos</strong>: durante esos días no debes asistir a ninguna
+            actividad académica.
+          </p>
         </div>
         <div class="card__notice">* Indica que la pregunta es obligatoria</div>
       </section>
@@ -227,6 +240,27 @@
         <app-field-error errorId="rut-error" [message]="rutError" />
       </section>
 
+      @let correoError = errorFor('correo');
+      <section class="card question" [class.question--invalid]="!!correoError">
+        <label class="question__label" for="correo">
+          Correo institucional <span class="required">*</span>
+        </label>
+        <span id="correo-hint" class="question__hint">Debe terminar en {{ dominioCorreo }}</span>
+        <input
+          id="correo"
+          class="input"
+          type="email"
+          inputmode="email"
+          autocomplete="email"
+          maxlength="120"
+          [placeholder]="'nombre.apellido' + dominioCorreo"
+          formControlName="correo"
+          aria-describedby="correo-hint correo-error"
+          [attr.aria-invalid]="!!correoError"
+        />
+        <app-field-error errorId="correo-error" [message]="correoError" />
+      </section>
+
       @let carreraError = errorFor('carrera');
       <fieldset
         class="card question"
@@ -251,49 +285,86 @@
         <app-field-error errorId="carrera-error" [message]="carreraError" />
       </fieldset>
 
-      @let nrcError = errorFor('nrc');
-      <section class="card question" [class.question--invalid]="!!nrcError">
-        <label class="question__label" for="nrc"
-          >Nombre de la asignatura <span class="required">*</span></label
+      @let nrcsError = errorFor('nrcs');
+      <section class="card question" [class.question--invalid]="!!nrcsError">
+        <label class="question__label" for="nrcs">
+          Asignaturas a justificar <span class="required">*</span>
+        </label>
+        <span id="nrcs-hint" class="question__hint"
+          >Agrega todas las asignaturas que tienen actividades durante tu licencia (máx.
+          {{ maxAsignaturas }}). Formato: Nombre de la asignatura - NRC - Coordinador/a</span
         >
-        <span id="nrc-hint" class="question__hint"
-          >Nombre de la asignatura - NRC - Coordinador/a</span
-        >
-        <div class="select-wrap">
-          <select
-            id="nrc"
-            class="select"
-            formControlName="nrc"
-            aria-describedby="nrc-hint nrc-error"
-            [attr.aria-invalid]="!!nrcError"
-            [attr.aria-busy]="estadoAsignaturas() === 'cargando'"
-          >
-            <option value="" disabled>
-              {{
-                estadoAsignaturas() === 'cargando'
-                  ? 'Cargando asignaturas…'
-                  : 'Escoge el nombre de la asignatura'
-              }}
-            </option>
-            @for (asignatura of asignaturas(); track asignatura.nrc) {
-              <option [value]="asignatura.nrc">{{ etiquetaAsignatura(asignatura) }}</option>
+
+        @if (form.controls.nrcs.length) {
+          <ul class="observaciones asignaturas" aria-label="Asignaturas agregadas">
+            @for (control of form.controls.nrcs.controls; track control.value; let i = $index) {
+              <li class="file__chip asignaturas__item">
+                <span class="file__meta">{{ etiquetaPorNrc(control.value) }}</span>
+                <button
+                  type="button"
+                  class="file__remove"
+                  [attr.aria-label]="'Quitar ' + etiquetaPorNrc(control.value)"
+                  (click)="quitarAsignatura(i)"
+                >
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                  >
+                    <path d="M6 6l12 12M18 6L6 18" />
+                  </svg>
+                </button>
+              </li>
             }
-          </select>
-          <svg
-            class="select-wrap__chevron"
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <path d="M6 9l6 6 6-6" />
-          </svg>
-        </div>
+          </ul>
+        }
+
+        @if (form.controls.nrcs.length < maxAsignaturas) {
+          <div class="select-wrap">
+            <!-- Este select NO está enlazado al formulario: solo sirve para elegir y agregar al FormArray. -->
+            <select
+              #selector
+              id="nrcs"
+              class="select"
+              aria-describedby="nrcs-hint nrcs-error"
+              [attr.aria-invalid]="!!nrcsError"
+              [attr.aria-busy]="estadoAsignaturas() === 'cargando'"
+              (change)="agregarAsignatura(selector)"
+            >
+              <option value="" selected>
+                {{
+                  estadoAsignaturas() === 'cargando'
+                    ? 'Cargando asignaturas…'
+                    : form.controls.nrcs.length
+                      ? 'Agregar otra asignatura'
+                      : 'Escoge una asignatura'
+                }}
+              </option>
+              @for (asignatura of asignaturasDisponibles(); track asignatura.nrc) {
+                <option [value]="asignatura.nrc">{{ etiquetaAsignatura(asignatura) }}</option>
+              }
+            </select>
+            <svg
+              class="select-wrap__chevron"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </div>
+        }
         @if (estadoAsignaturas() === 'error') {
           <p class="inline-alert" role="alert">
             No pudimos cargar las asignaturas.
@@ -302,7 +373,7 @@
             </button>
           </p>
         }
-        <app-field-error errorId="nrc-error" [message]="nrcError" />
+        <app-field-error errorId="nrcs-error" [message]="nrcsError" />
       </section>
 
       @let profesionalError = errorFor('nombreProfesional');
@@ -331,7 +402,7 @@
       @let fechaDesdeError = errorFor('fechaDesde');
       <section class="card question" [class.question--invalid]="!!fechaDesdeError">
         <label class="question__label" for="fechaDesde">
-          Fecha desde la inasistencia <span class="required">*</span>
+          Primer día de licencia <span class="required">*</span>
         </label>
         <input
           id="fechaDesde"
@@ -346,9 +417,9 @@
 
       @let fechaHastaError = errorFor('fechaHasta');
       <section class="card question" [class.question--invalid]="!!fechaHastaError">
-        <label class="question__label" for="fechaHasta">Fecha hasta la inasistencia</label>
+        <label class="question__label" for="fechaHasta">Último día de licencia</label>
         <span id="fechaHasta-hint" class="question__hint"
-          >Déjala vacía si faltaste un solo día.</span
+          >Tal como indica el certificado. Déjala vacía si es un solo día.</span
         >
         <input
           id="fechaHasta"
@@ -360,30 +431,6 @@
         />
         <app-field-error errorId="fechaHasta-error" [message]="fechaHastaError" />
       </section>
-
-      @let tipoActividadError = errorFor('tipoActividad');
-      <fieldset
-        class="card question"
-        [class.question--invalid]="!!tipoActividadError"
-        aria-describedby="tipoActividad-error"
-      >
-        <legend class="question__label">
-          Tipo de actividad a justificar <span class="required">*</span>
-        </legend>
-        @for (tipo of tiposActividad; track tipo) {
-          <label class="option">
-            <input
-              class="option__input"
-              type="radio"
-              formControlName="tipoActividad"
-              [value]="tipo"
-              [attr.aria-invalid]="!!tipoActividadError"
-            />
-            <span>{{ tipo }}</span>
-          </label>
-        }
-        <app-field-error errorId="tipoActividad-error" [message]="tipoActividadError" />
-      </fieldset>
 
       @let documentoError = errorFor('documento');
       <section
@@ -483,6 +530,46 @@
         }
         <app-field-error errorId="documento-error" [message]="documentoError" />
       </section>
+
+      @let declaracionError = errorFor('declaracionVeraz');
+      @let consentimientoError = errorFor('consentimientoDatos');
+      <fieldset
+        class="card question"
+        [class.question--invalid]="!!declaracionError || !!consentimientoError"
+      >
+        <legend class="question__label">
+          Declaración y uso de datos <span class="required">*</span>
+        </legend>
+        <p class="question__hint">
+          Tus datos de salud son datos sensibles. Solo se usan para justificar tu inasistencia: a la
+          coordinación se le informa tu nombre, RUT, carrera, asignaturas y fechas de licencia. El
+          diagnóstico nunca se guarda ni se comparte.
+        </p>
+        <label class="option option--check">
+          <input
+            id="declaracionVeraz"
+            class="option__input"
+            type="checkbox"
+            formControlName="declaracionVeraz"
+            aria-describedby="declaracionVeraz-error"
+            [attr.aria-invalid]="!!declaracionError"
+          />
+          <span>{{ textos.declaracionVeraz }}</span>
+        </label>
+        <app-field-error errorId="declaracionVeraz-error" [message]="declaracionError" />
+        <label class="option option--check">
+          <input
+            id="consentimientoDatos"
+            class="option__input"
+            type="checkbox"
+            formControlName="consentimientoDatos"
+            aria-describedby="consentimientoDatos-error"
+            [attr.aria-invalid]="!!consentimientoError"
+          />
+          <span>{{ textos.consentimientoDatos }}</span>
+        </label>
+        <app-field-error errorId="consentimientoDatos-error" [message]="consentimientoError" />
+      </fieldset>
 
       @if (sendError(); as mensaje) {
         <p class="alert" role="alert">{{ mensaje }}</p>

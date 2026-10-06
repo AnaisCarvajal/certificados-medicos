@@ -50,8 +50,15 @@ export class MemoriaJustificacionesRepositorio extends JustificacionesRepositori
   }
 }
 
+/**
+ * Versión del formato de `db.json`. Sube cuando cambia la forma del registro.
+ *  - 1: una asignatura y un tipo de actividad por justificación.
+ *  - 2: varias asignaturas (cada una con su aviso), correo del estudiante y aceptaciones.
+ */
+const VERSION_BD = 2;
+
 interface ArchivoBd {
-  version: 1;
+  version: typeof VERSION_BD;
   justificaciones: RegistroJustificacion[];
 }
 
@@ -83,9 +90,17 @@ export class ArchivoJsonJustificacionesRepositorio extends MemoriaJustificacione
   private cargar(): Promise<void> {
     this.cargado ??= (async () => {
       try {
-        const contenido = JSON.parse(
-          await readFile(this.ruta, 'utf8'),
-        ) as Partial<ArchivoBd>;
+        const contenido = JSON.parse(await readFile(this.ruta, 'utf8')) as {
+          version?: number;
+          justificaciones?: unknown[];
+        };
+        if (contenido.version !== VERSION_BD) {
+          // No se intenta convertir datos viejos a ciegas: se avisa claramente qué hacer.
+          throw new Error(
+            `${this.ruta} tiene el formato v${contenido.version ?? '?'} y esta versión usa v${VERSION_BD}. ` +
+              'Si son datos de prueba, renombra o borra el archivo y se creará uno nuevo.',
+          );
+        }
         for (const registro of contenido.justificaciones ?? []) {
           const valido = RegistroJustificacionSchema.parse(registro);
           this.registros.set(valido.id, valido);
@@ -101,7 +116,7 @@ export class ArchivoJsonJustificacionesRepositorio extends MemoriaJustificacione
 
   private persistir(): Promise<void> {
     const datos: ArchivoBd = {
-      version: 1,
+      version: VERSION_BD,
       justificaciones: [...this.registros.values()],
     };
     this.cola = this.cola.then(async () => {

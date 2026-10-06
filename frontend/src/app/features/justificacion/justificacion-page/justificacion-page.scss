@@ -230,6 +230,15 @@ legend.question__label {
   accent-color: var(--accent);
 }
 
+.option--check {
+  align-items: flex-start;
+}
+
+.observaciones.asignaturas {
+  padding: 0;
+  list-style: none;
+}
+
 .file__native {
   position: absolute;
   width: 1px;
@@ -268,6 +277,11 @@ legend.question__label {
   align-items: center;
   gap: 10px;
   max-width: 420px;
+
+  &.asignaturas__item {
+    max-width: none;
+  }
+
   padding: 6px 6px 6px 14px;
   border: 1px solid var(--border);
   border-radius: 6px;

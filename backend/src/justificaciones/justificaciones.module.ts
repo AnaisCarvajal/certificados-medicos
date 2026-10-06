@@ -37,6 +37,6 @@ import { JustificacionesService } from './justificaciones.service';
         new CarpetaLocalAlmacenDocumentos(documentos.directorio),
     },
   ],
-  exports: [JustificacionesRepositorio],
+  exports: [JustificacionesRepositorio, JustificacionesService],
 })
 export class JustificacionesModule {}

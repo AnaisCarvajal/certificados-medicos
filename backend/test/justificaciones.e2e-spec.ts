@@ -8,6 +8,7 @@ import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import {
   ListaAsignaturasSchema,
+  MENSAJES,
   ResultadoJustificacionSchema,
 } from '../src/contrato';
 import { crearPdfTexto } from './pdf-de-prueba';
@@ -20,15 +21,18 @@ const CERTIFICADO = crearPdfTexto([
   'fue atendido el 10/09/2026 y requiere reposo por 2 dias.',
 ]);
 
-const CAMPOS = {
+/** Dos asignaturas de coordinadores distintos (ver data/asignaturas.json). */
+const CAMPOS: Record<string, string | string[]> = {
   nombreCompleto: 'Anaís Rodríguez Pérez',
   rut: '12.345.678-5',
-  carrera: 'ICCI',
-  nrc: '21346',
+  correo: 'anais.rodriguez@alumnos.ucn.cl',
+  carrera: 'ENF',
+  nrcs: ['42301', '42302'],
   nombreProfesional: 'Juan Soto',
   fechaDesde: '2026-09-10',
   fechaHasta: '2026-09-11',
-  tipoActividad: 'Cátedra',
+  declaracionVeraz: 'true',
+  consentimientoDatos: 'true',
 };
 
 describe('Justificaciones (e2e)', () => {
@@ -57,14 +61,18 @@ describe('Justificaciones (e2e)', () => {
     await rm(carpeta, { recursive: true, force: true });
   });
 
+  /** Envía como lo hace el navegador: un campo por valor (una lista = el mismo campo repetido). */
   const enviar = (
-    campos: Record<string, string>,
+    campos: Record<string, string | string[] | undefined>,
     documento: Buffer,
     nombre = 'certificado.pdf',
   ) => {
     const req = request(app.getHttpServer()).post('/api/justificaciones');
-    for (const [campo, valor] of Object.entries(campos))
-      req.field(campo, valor);
+    for (const [campo, valor] of Object.entries(campos)) {
+      for (const item of [valor ?? []].flat()) {
+        req.field(campo, item);
+      }
+    }
     return req.attach('documento', documento, nombre);
   };
 
@@ -76,15 +84,21 @@ describe('Justificaciones (e2e)', () => {
     expect(JSON.stringify(body)).not.toContain('@');
   });
 
-  it('aprueba un certificado que coincide y no permite duplicarlo', async () => {
+  it('aprueba varias asignaturas con un certificado y no permite duplicar días que se cruzan', async () => {
     const { body } = await enviar(CAMPOS, CERTIFICADO).expect(201);
     expect(ResultadoJustificacionSchema.parse(body).estado).toBe('APROBADA');
     await enviar(CAMPOS, CERTIFICADO).expect(409);
+    // Una de las asignaturas ya estaba justificada el 11: también es duplicado.
+    const cruce = await enviar(
+      { ...CAMPOS, nrcs: ['42302'], fechaDesde: '2026-09-11', fechaHasta: '' },
+      CERTIFICADO,
+    ).expect(409);
+    expect(cruce.body.message).toContain('Enfermería Médico-Quirúrgica');
   });
 
-  it('rechaza indicando qué falta', async () => {
+  it('acepta una sola asignatura y rechaza indicando qué falta', async () => {
     const { body } = await enviar(
-      { ...CAMPOS, nrc: '21345', nombreProfesional: 'Pedro Castillo' },
+      { ...CAMPOS, nrcs: '43401', nombreProfesional: 'Pedro Castillo' },
       CERTIFICADO,
     ).expect(201);
     expect(body.estado).toBe('RECHAZADA');
@@ -93,14 +107,30 @@ describe('Justificaciones (e2e)', () => {
 
   it('valida los campos y el archivo con el contrato', async () => {
     const campos = await enviar(
-      { ...CAMPOS, rut: '12.345.678-0' },
+      {
+        ...CAMPOS,
+        rut: '12.345.678-0',
+        correo: 'anais@gmail.com',
+        nrcs: undefined,
+        consentimientoDatos: undefined,
+      },
       CERTIFICADO,
     ).expect(400);
     expect(campos.body.errores).toEqual({
-      rut: 'Ingresa un RUT válido, por ejemplo 12.345.678-5',
+      rut: MENSAJES.rut,
+      correo: MENSAJES.correo,
+      nrcs: MENSAJES.asignaturas,
+      consentimientoDatos: MENSAJES.consentimiento,
+    });
+    const inexistente = await enviar(
+      { ...CAMPOS, nrcs: ['99999'] },
+      CERTIFICADO,
+    ).expect(400);
+    expect(inexistente.body.errores).toEqual({
+      nrcs: 'No existe la asignatura con NRC 99999',
     });
     const archivo = await enviar(
-      { ...CAMPOS, nrc: '21347' },
+      { ...CAMPOS, nrcs: ['43402'] },
       Buffer.from('no soy un pdf'),
       'x.pdf',
     ).expect(400);
@@ -109,7 +139,7 @@ describe('Justificaciones (e2e)', () => {
     });
   });
 
-  it('protege las rutas de revisión y envía el resumen a coordinación', async () => {
+  it('protege las rutas de revisión y avisa a cada coordinación una vez', async () => {
     await request(app.getHttpServer())
       .get('/api/admin/justificaciones')
       .expect(403);
@@ -117,9 +147,18 @@ describe('Justificaciones (e2e)', () => {
       .post('/api/admin/notificaciones/enviar')
       .set('x-admin-token', 'token-de-prueba')
       .expect(200);
-    expect(body).toEqual({ correos: 1, justificaciones: 1 });
-    expect(await readdir(join(carpeta, 'outbox'))).toEqual([
-      expect.stringContaining('coordinacion.bd@example.com'),
-    ]);
+    // La aprobada tiene 2 asignaturas de 2 coordinadores; la rechazada no se avisa.
+    expect(body).toEqual({ correos: 2, asignaturas: 2 });
+    const correos = await readdir(join(carpeta, 'outbox'));
+    expect(correos).toHaveLength(2);
+    expect(correos.join(' ')).toContain('coordinacion.fundamentos@example.com');
+    expect(correos.join(' ')).toContain(
+      'coordinacion.medquirurgica@example.com',
+    );
+    const { body: otraVez } = await request(app.getHttpServer())
+      .post('/api/admin/notificaciones/enviar')
+      .set('x-admin-token', 'token-de-prueba')
+      .expect(200);
+    expect(otraVez).toEqual({ correos: 0, asignaturas: 0 });
   });
 });

@@ -6,20 +6,46 @@ import {
   OnApplicationShutdown,
 } from '@nestjs/common';
 import { CronJob } from 'cron';
+import { type Subscription } from 'rxjs';
 import { CONFIGURACION, type Configuracion } from '../config/configuracion';
 import {
+  type AsignaturaJustificada,
   ETIQUETA_MOTIVO,
   type RegistroJustificacion,
+  diasEntre,
+  etapaLicencia,
   formatearFecha,
   formatearRut,
+  nombreCarrera,
 } from '../contrato';
 import { JustificacionesRepositorio } from '../justificaciones/justificaciones.repositorio';
+import { JustificacionesService } from '../justificaciones/justificaciones.service';
 import { Cartero, type Correo } from './correo';
 
+/** Una asignatura de una justificación que todavía no se ha avisado. */
+interface AvisoPendiente {
+  registro: RegistroJustificacion;
+  asignatura: AsignaturaJustificada;
+}
+
+export interface ResumenEnvio {
+  /** Correos enviados (uno por coordinador/a). */
+  correos: number;
+  /** Asignaturas avisadas (una justificación puede tener varias). */
+  asignaturas: number;
+}
+
 /**
- * Todos los días a las 08:00 (hora de Chile, configurable) envía a cada coordinador/a un correo con los
- * estudiantes cuyas justificaciones fueron APROBADAS y aún no se habían notificado.
- * El correo NO incluye diagnóstico ni el certificado.
+ * Avisa a la coordinación de cada asignatura que un estudiante tiene licencia y NO debe asistir
+ * a ninguna actividad académica durante esos días. Un solo aviso por asignatura, con el rango completo:
+ *
+ *  - Licencia futura    → a las 08:00 del primer día de licencia.
+ *  - Licencia en curso  → apenas se aprueba (si no, el estudiante podría faltar a la prueba de la mañana
+ *                         e ir a la de la tarde antes de que coordinación se entere).
+ *  - Licencia terminada → a las 08:00 siguientes, marcado como aviso retroactivo.
+ *
+ * Un correo por coordinador/a, con todos sus estudiantes. Por proporcionalidad (Ley 21.719) el correo lleva
+ * solo lo necesario: nombre, RUT, carrera, asignatura y fechas. Nunca diagnóstico ni certificado.
  */
 @Injectable()
 export class NotificacionesService
@@ -27,12 +53,15 @@ export class NotificacionesService
 {
   private readonly logger = new Logger(NotificacionesService.name);
   private tarea?: CronJob;
-  private enCurso?: Promise<{ correos: number; justificaciones: number }>;
+  private suscripcion?: Subscription;
+  /** Los envíos se hacen de a uno (cron, llamada manual y avisos inmediatos) para no avisar dos veces. */
+  private cola: Promise<unknown> = Promise.resolve();
 
   constructor(
     @Inject(CONFIGURACION) private readonly config: Configuracion,
     private readonly repositorio: JustificacionesRepositorio,
     private readonly cartero: Cartero,
+    private readonly justificaciones: JustificacionesService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -51,6 +80,11 @@ export class NotificacionesService
         );
       },
     });
+    this.suscripcion = this.justificaciones.aprobadas.subscribe((registro) => {
+      this.avisarSiEstaEnCurso(registro).catch((error: unknown) =>
+        this.logger.error(`Falló el aviso inmediato: ${String(error)}`),
+      );
+    });
     this.logger.log(
       `Notificaciones programadas: "${cron}" (${zonaHoraria}). Próxima: ${this.tarea.nextDate().toISO()}`,
     );
@@ -58,89 +92,153 @@ export class NotificacionesService
 
   onApplicationShutdown(): void {
     void this.tarea?.stop();
+    this.suscripcion?.unsubscribe();
   }
 
-  /** También se puede llamar a mano: POST /api/admin/notificaciones/enviar */
-  enviarPendientes(): Promise<{ correos: number; justificaciones: number }> {
-    // Evita dos envíos simultáneos (cron + llamada manual).
-    this.enCurso ??= this.enviar().finally(() => (this.enCurso = undefined));
-    return this.enCurso;
+  /**
+   * Lo que corre a las 08:00 (también: POST /api/admin/notificaciones/enviar).
+   * Avisa toda asignatura aprobada y pendiente cuya licencia ya empezó (en curso o terminada).
+   * Las licencias futuras esperan a su primer día.
+   */
+  enviarPendientes(): Promise<ResumenEnvio> {
+    const hoy = this.hoy();
+    return this.enCola(() =>
+      this.enviar((registro) => registro.fechaDesde <= hoy),
+    );
   }
 
-  private async enviar(): Promise<{
-    correos: number;
-    justificaciones: number;
-  }> {
-    const pendientes = (
+  /** Aviso inmediato: solo si la licencia está en curso hoy. Las demás siguen la regla de las 08:00. */
+  avisarSiEstaEnCurso(registro: RegistroJustificacion): Promise<ResumenEnvio> {
+    const etapa = etapaLicencia(
+      registro.fechaDesde,
+      registro.fechaHasta,
+      this.hoy(),
+    );
+    if (etapa !== 'en-curso') {
+      return Promise.resolve({ correos: 0, asignaturas: 0 });
+    }
+    return this.enCola(() => this.enviar((r) => r.id === registro.id));
+  }
+
+  /** Fecha de hoy ("YYYY-MM-DD") en la zona horaria configurada. `protected` para poder fijarla en los tests. */
+  protected hoy(): string {
+    return new Date().toLocaleDateString('sv-SE', {
+      timeZone: this.config.notificaciones.zonaHoraria,
+    });
+  }
+
+  private enCola(tarea: () => Promise<ResumenEnvio>): Promise<ResumenEnvio> {
+    const resultado = this.cola.then(tarea, tarea);
+    this.cola = resultado.catch(() => undefined);
+    return resultado;
+  }
+
+  private async enviar(
+    incluir: (registro: RegistroJustificacion) => boolean,
+  ): Promise<ResumenEnvio> {
+    const pendientes: AvisoPendiente[] = (
       await this.repositorio.listar({ estado: 'APROBADA' })
-    ).filter((r) => !r.notificacion.enviada);
-    const porCoordinador = new Map<string, RegistroJustificacion[]>();
-    for (const registro of pendientes) {
-      const email = registro.asignatura.coordinadorEmail;
-      porCoordinador.set(email, [
-        ...(porCoordinador.get(email) ?? []),
-        registro,
-      ]);
+    )
+      .filter(incluir)
+      .flatMap((registro) =>
+        registro.asignaturas
+          .filter((asignatura) => !asignatura.notificacion.enviada)
+          .map((asignatura) => ({ registro, asignatura })),
+      );
+
+    const porCoordinador = new Map<string, AvisoPendiente[]>();
+    for (const aviso of pendientes) {
+      const email = aviso.asignatura.coordinadorEmail;
+      porCoordinador.set(email, [...(porCoordinador.get(email) ?? []), aviso]);
     }
 
-    let correos = 0;
-    let justificaciones = 0;
-    for (const [email, registros] of porCoordinador) {
+    const resumen: ResumenEnvio = { correos: 0, asignaturas: 0 };
+    for (const [email, avisos] of porCoordinador) {
       try {
-        await this.cartero.enviar(this.armarCorreo(email, registros));
-        correos++;
-        const ahora = new Date().toISOString();
-        for (const registro of registros) {
-          await this.repositorio.guardar({
-            ...registro,
-            notificacion: { enviada: true, enviadaEn: ahora },
-          });
-          justificaciones++;
-        }
+        await this.cartero.enviar(this.armarCorreo(email, avisos));
+        resumen.correos++;
+        resumen.asignaturas += await this.marcarEnviadas(avisos);
       } catch (error) {
-        // Si falla un destinatario, sus registros quedan pendientes para el próximo envío.
+        // Si falla un destinatario, solo SUS asignaturas quedan pendientes para el próximo envío.
         this.logger.error(`No se pudo notificar a ${email}: ${String(error)}`);
       }
     }
-    this.logger.log(
-      `Notificaciones: ${correos} correo(s), ${justificaciones} justificación(es)`,
-    );
-    return { correos, justificaciones };
+    if (resumen.correos) {
+      this.logger.log(
+        `Notificaciones: ${resumen.correos} correo(s), ${resumen.asignaturas} asignatura(s)`,
+      );
+    }
+    return resumen;
   }
 
-  private armarCorreo(
-    email: string,
-    registros: RegistroJustificacion[],
-  ): Correo {
-    const ordenados = [...registros].sort(
+  /**
+   * Marca como enviadas solo las asignaturas de este correo. Se relee cada registro antes de guardar
+   * porque un mismo registro puede tener asignaturas de varios coordinadores.
+   */
+  private async marcarEnviadas(avisos: AvisoPendiente[]): Promise<number> {
+    const ahora = new Date().toISOString();
+    const nrcsPorRegistro = new Map<string, string[]>();
+    for (const { registro, asignatura } of avisos) {
+      nrcsPorRegistro.set(registro.id, [
+        ...(nrcsPorRegistro.get(registro.id) ?? []),
+        asignatura.nrc,
+      ]);
+    }
+    let marcadas = 0;
+    for (const [id, nrcs] of nrcsPorRegistro) {
+      const actual = await this.repositorio.buscarPorId(id);
+      if (!actual) {
+        continue;
+      }
+      await this.repositorio.guardar({
+        ...actual,
+        asignaturas: actual.asignaturas.map((asignatura) =>
+          nrcs.includes(asignatura.nrc)
+            ? {
+                ...asignatura,
+                notificacion: { enviada: true, enviadaEn: ahora },
+              }
+            : asignatura,
+        ),
+      });
+      marcadas += nrcs.length;
+    }
+    return marcadas;
+  }
+
+  private armarCorreo(email: string, avisos: AvisoPendiente[]): Correo {
+    const hoy = this.hoy();
+    const ordenados = [...avisos].sort(
       (a, b) =>
-        a.fechaDesde.localeCompare(b.fechaDesde) ||
+        a.registro.fechaDesde.localeCompare(b.registro.fechaDesde) ||
         a.asignatura.nrc.localeCompare(b.asignatura.nrc),
     );
-    const lineas = ordenados.map((r) => {
-      const fechas =
-        r.fechaHasta && r.fechaHasta !== r.fechaDesde
-          ? `del ${formatearFecha(r.fechaDesde)} al ${formatearFecha(r.fechaHasta)}`
+    const lineas = ordenados.map(({ registro: r, asignatura }) => {
+      const hasta = r.fechaHasta ?? r.fechaDesde;
+      const dias = diasEntre(r.fechaDesde, hasta) + 1;
+      const periodo =
+        dias > 1
+          ? `del ${formatearFecha(r.fechaDesde)} al ${formatearFecha(hasta)} (${dias} días)`
           : `el ${formatearFecha(r.fechaDesde)}`;
+      const retroactivo =
+        etapaLicencia(r.fechaDesde, r.fechaHasta, hoy) === 'terminada'
+          ? ' · AVISO RETROACTIVO (la licencia ya terminó)'
+          : '';
       return (
-        `• ${r.alumno.nombreCompleto.toLocaleUpperCase('es-CL')} (RUT ${formatearRut(r.alumno.rut)}, ${r.carrera})\n` +
-        `  ${r.asignatura.nombre.toLocaleUpperCase('es-CL')} – NRC ${r.asignatura.nrc} – ${r.tipoActividad}\n` +
-        `  Inasistencia ${fechas} · Folio ${r.id}`
+        `• ${r.alumno.nombreCompleto.toLocaleUpperCase('es-CL')} (RUT ${formatearRut(r.alumno.rut)}, ${nombreCarrera(r.carrera)})\n` +
+        `  ${asignatura.nombre.toLocaleUpperCase('es-CL')} – NRC ${asignatura.nrc}\n` +
+        `  Licencia ${periodo} · Folio ${r.id}${retroactivo}`
       );
     });
     const coordinador = ordenados[0]?.asignatura.coordinador ?? '';
-    const hoy = formatearFecha(
-      new Date().toLocaleDateString('sv-SE', {
-        timeZone: this.config.notificaciones.zonaHoraria,
-      }),
-    );
     return {
       para: email,
-      asunto: `Inasistencias justificadas (${ordenados.length}) – ${hoy}`,
+      asunto: `Estudiantes con licencia (${ordenados.length}) – ${formatearFecha(hoy)}`,
       texto:
         `Estimado/a ${coordinador}:\n\n` +
-        `Los siguientes estudiantes justificaron su inasistencia con ${ETIQUETA_MOTIVO.CERTIFICADO_MEDICO.toLowerCase()}, ` +
-        `y el certificado fue validado:\n\n` +
+        `Los siguientes estudiantes justificaron su inasistencia por ${ETIQUETA_MOTIVO.CERTIFICADO_MEDICO.toLowerCase()} ` +
+        `y el certificado fue validado. Durante los días indicados la licencia cubre la JORNADA COMPLETA: ` +
+        `no deben asistir a ninguna actividad académica (clases, talleres ni evaluaciones).\n\n` +
         `${lineas.join('\n\n')}\n\n` +
         `Este correo se envía automáticamente. Por resguardo de datos de salud, no incluye diagnósticos ni certificados.\n`,
     };

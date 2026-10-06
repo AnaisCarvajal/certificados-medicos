@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { AsignaturaCatalogoSchema } from './asignatura.schema';
 import { CODIGOS_CARRERA } from './catalogos/carreras';
-import { MOTIVOS, TIPOS_ACTIVIDAD } from './catalogos/tipos-actividad';
+import { MOTIVOS } from './catalogos/motivos';
 
 export const ESTADOS = ['APROBADA', 'EN_REVISION', 'RECHAZADA'] as const;
 export const EstadoSchema = z.enum(ESTADOS, {
@@ -46,6 +46,19 @@ export const VerificacionSchema = z.object({
 });
 export type Verificacion = z.infer<typeof VerificacionSchema>;
 
+/** Estado del aviso a coordinación. Va POR ASIGNATURA: si falla el correo de una, las otras no se ven afectadas. */
+export const NotificacionSchema = z.object({
+  enviada: z.boolean(),
+  enviadaEn: z.string().optional(),
+});
+export type Notificacion = z.infer<typeof NotificacionSchema>;
+
+/** Una asignatura dentro de una justificación (datos del catálogo + su propio aviso). */
+export const AsignaturaJustificadaSchema = AsignaturaCatalogoSchema.extend({
+  notificacion: NotificacionSchema,
+});
+export type AsignaturaJustificada = z.infer<typeof AsignaturaJustificadaSchema>;
+
 /**
  * Registro guardado en la BD. NO guarda el texto del certificado ni el diagnóstico:
  * solo los datos del formulario y el resultado de cada criterio.
@@ -56,10 +69,10 @@ export const RegistroJustificacionSchema = z.object({
   actualizadaEn: z.string(),
   estado: EstadoSchema,
   motivo: z.enum(MOTIVOS),
-  alumno: z.object({ nombreCompleto: z.string(), rut: z.string() }),
+  alumno: z.object({ nombreCompleto: z.string(), rut: z.string(), correo: z.string() }),
   carrera: z.enum(CODIGOS_CARRERA),
-  asignatura: AsignaturaCatalogoSchema,
-  tipoActividad: z.enum(TIPOS_ACTIVIDAD),
+  /** Una justificación (un folio, un certificado, una revisión) puede cubrir varias asignaturas. */
+  asignaturas: z.array(AsignaturaJustificadaSchema).min(1),
   fechaDesde: z.string(),
   fechaHasta: z.string().optional(),
   nombreProfesional: z.string(),
@@ -74,6 +87,13 @@ export const RegistroJustificacionSchema = z.object({
   observaciones: z.array(z.string()),
   /** Notas solo para la persona revisora (p. ej. documento repetido). */
   notasInternas: z.array(z.string()),
+  /** Qué textos aceptó el estudiante y cuándo (ver `TEXTOS_ACEPTACION`). */
+  aceptaciones: z.object({
+    version: z.string(),
+    declaracionVeraz: z.literal(true),
+    consentimientoDatos: z.literal(true),
+    aceptadasEn: z.string(),
+  }),
   revision: z
     .object({
       revisadaEn: z.string(),
@@ -81,7 +101,6 @@ export const RegistroJustificacionSchema = z.object({
       comentario: z.string().optional(),
     })
     .optional(),
-  notificacion: z.object({ enviada: z.boolean(), enviadaEn: z.string().optional() }),
 });
 export type RegistroJustificacion = z.infer<typeof RegistroJustificacionSchema>;
 

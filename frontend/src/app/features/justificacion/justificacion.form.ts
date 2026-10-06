@@ -18,12 +18,18 @@ export function createJustificacionForm(fb: NonNullableFormBuilder) {
     {
       nombreCompleto: ['', campo('nombreCompleto')],
       rut: ['', campo('rut')],
+      correo: ['', campo('correo')],
       carrera: ['', campo('carrera')],
-      nrc: ['', campo('nrc')],
+      /**
+       * FormArray: una lista que crece y se achica (un control por asignatura agregada).
+       * El validador va en el ARRAY completo (mínimo 1, sin repetidas), no en cada elemento.
+       */
+      nrcs: fb.array<string>([], campo('nrcs')),
       nombreProfesional: ['', campo('nombreProfesional')],
       fechaDesde: ['', campo('fechaDesde')],
       fechaHasta: ['', campo('fechaHasta')],
-      tipoActividad: ['', campo('tipoActividad')],
+      declaracionVeraz: [false, campo('declaracionVeraz')],
+      consentimientoDatos: [false, campo('consentimientoDatos')],
       documento: fb.control<File | null>(null, (control) => {
         const mensaje = validarDocumento(control.value as File | null);
         return mensaje ? { schema: mensaje } : null;

@@ -2,7 +2,7 @@
 
 Formulario (Angular) + API (Nest) que recibe certificados médicos, **los revisa automáticamente** y:
 
-- **APROBADA** → se guarda en la BD (sin diagnóstico) y se avisa a la coordinación de la asignatura a las **08:00**.
+- **APROBADA** → se guarda en la BD (sin diagnóstico) y se avisa a la coordinación de **cada asignatura** (ver [Cuándo se avisa](#cuándo-se-avisa-a-coordinación)).
 - **EN_REVISION** → la lectura no fue concluyente (foto borrosa, escaneo malo, documento repetido): una persona lo revisa.
 - **RECHAZADA** → al estudiante se le dice qué le falta al certificado (nombre, profesional o fechas).
 
@@ -19,13 +19,14 @@ medical_certificate/
 
 | Archivo | Qué define |
 | --- | --- |
-| `justificacion.schema.ts` | Campos del formulario, validaciones y mensajes de error. El backend hace `JustificacionSchema.parse(body)`; el frontend valida cada campo con `JustificacionSchema.shape.<campo>`. |
+| `justificacion.schema.ts` | Campos del formulario (varias asignaturas `nrcs`, correo `@alumnos.ucn.cl`, declaración y consentimiento), validaciones, mensajes de error y textos que se aceptan (`TEXTOS_ACEPTACION`). El backend hace `JustificacionSchema.parse(body)`; el frontend valida cada campo con `JustificacionSchema.shape.<campo>`. |
 | `asignatura.schema.ts` | Forma de las asignaturas (`nrc` de 5 dígitos, `nombre`, `coordinador`) y el texto del desplegable en MAYÚSCULAS. |
-| `resultado.schema.ts` | Respuesta al estudiante, registro guardado en la BD, body de la revisión manual. |
+| `resultado.schema.ts` | Respuesta al estudiante, registro guardado en la BD (una justificación con varias asignaturas, cada una con su propio aviso), body de la revisión manual. |
+| `fechas.ts` | Fechas ISO, traslape de rangos y etapa de una licencia (futura, en curso, terminada). |
 | `rut.ts` | Validar, normalizar (`12345678-5`, como se guarda) y formatear (`12.345.678-5`, como se muestra). |
 | `documento.ts` | Solo PDF, máx. 10 MB; qué imágenes se convierten a PDF. |
-| `catalogos/carreras.ts` | **Lista de carreras (provisoria: edítala aquí).** |
-| `catalogos/tipos-actividad.ts` | Tipos de actividad y motivos (hoy solo certificado médico). |
+| `catalogos/carreras.ts` | **Lista de carreras (provisoria: edítala aquí).** `codigo` (ENF) se guarda; `nombre` (Enfermería) se muestra. |
+| `catalogos/motivos.ts` | Motivos aceptados (hoy solo certificado médico). |
 
 Si cambias una regla en `shared/`, cambia en ambos lados a la vez. El frontend lo importa como `@shared` y el backend desde `src/contrato.ts`.
 
@@ -45,6 +46,33 @@ cd frontend
 npm install
 npm start              # http://localhost:4200 (proxy /api → :3000)
 ```
+
+## Reglas de la justificación
+
+- **Varias asignaturas por envío.** Un envío = un folio, un certificado y una revisión, con todas las asignaturas que tienen actividades durante la licencia. El estudiante declara que eso es verdad (no hay horarios en el sistema para comprobarlo).
+- **Días completos.** No hay "tipo de actividad": la licencia cubre la jornada completa de cada día. Así nadie puede justificar la prueba de la mañana y asistir a la de la tarde.
+- **Correo institucional obligatorio** (`@alumnos.ucn.cl`). Se valida el formato y el dominio, no que el correo sea del estudiante.
+- **Sin duplicados:** el mismo RUT no puede justificar la misma asignatura en días que se cruzan con otra justificación (salvo que la anterior haya sido rechazada). Responde `409`.
+
+### Cuándo se avisa a coordinación
+
+Un solo aviso por asignatura, con el rango completo de la licencia. Un correo por coordinador/a.
+
+| Licencia al aprobarse | Cuándo se avisa |
+| --- | --- |
+| Futura | A las 08:00 del primer día de licencia |
+| En curso (hoy está dentro del rango) | De inmediato |
+| Ya terminada | A las 08:00 siguientes, marcado como **aviso retroactivo** |
+
+Lo mismo aplica cuando la persona revisora aprueba una justificación que estaba EN_REVISION. Si falla el correo de un coordinador, solo sus asignaturas quedan pendientes para el siguiente envío.
+
+### Datos personales (Ley 21.719)
+
+Los datos de salud son datos sensibles. Por eso:
+
+- El estudiante marca una **declaración** y un **consentimiento** explícito; se guarda la versión del texto aceptado y la fecha (`aceptaciones`).
+- A coordinación solo se le envía lo necesario: nombre, RUT, carrera, asignatura y fechas. **Nunca** diagnóstico, profesional ni certificado.
+- Pendiente de definir con la institución: cuánto tiempo se guardan los registros y quién es responsable de los datos. Conviene que lo revise el área jurídica antes de usarlo con estudiantes reales.
 
 ## Cómo se revisa el certificado
 
@@ -76,13 +104,13 @@ Requieren el header `x-admin-token: <ADMIN_TOKEN>`:
 | GET | `/api/admin/justificaciones/:id` | Detalle (criterios cumplidos, notas internas) |
 | GET | `/api/admin/justificaciones/:id/documento` | Ver el PDF |
 | PATCH | `/api/admin/justificaciones/:id/revision` | `{ "decision": "APROBADA" \| "RECHAZADA", "comentario": "…" }` |
-| POST | `/api/admin/notificaciones/enviar` | Enviar ahora los avisos pendientes (sin esperar las 08:00) |
+| POST | `/api/admin/notificaciones/enviar` | Enviar ahora los avisos pendientes de licencias que ya empezaron (sin esperar las 08:00) → `{ correos, asignaturas }` |
 
 ## Cambiar piezas sin tocar el resto
 
 | Pieza | Hoy (local) | Cómo cambiarla |
 | --- | --- | --- |
-| BD | `backend/data/db.json` | Nueva clase que extienda `JustificacionesRepositorio` (Postgres, Mongo…) |
+| BD | `backend/data/db.json` (formato v2) | Nueva clase que extienda `JustificacionesRepositorio` (Postgres, Mongo…). Si tienes un `db.json` de la versión anterior (v1), bórralo o renómbralo: son datos de prueba. |
 | Asignaturas | `backend/data/asignaturas.json` | `ASIGNATURAS_FUENTE=api` + `ASIGNATURAS_API_URL` (debe devolver `[{ nrc, nombre, coordinador, coordinadorEmail }]`) |
 | Correos | `.txt` en `backend/data/outbox/` | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`… |
 | Horario de avisos | 08:00 America/Santiago | `NOTIFICACIONES_CRON`, `NOTIFICACIONES_TZ` |

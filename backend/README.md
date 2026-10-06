@@ -12,7 +12,7 @@ npm run start:dev      # http://localhost:3000/api
 ```
 
 - `npm run build` / `npm run start:prod` (salida en `dist/backend/src/main.js`)
-- `npm test` — tests unitarios (verificador y contrato)
+- `npm test` — tests unitarios (verificador, contrato y notificaciones; las de notificaciones requieren Node 24.9+)
 - `npm run test:e2e` — flujo completo por HTTP (requiere Node 24.9+ por cómo Jest carga Nest 12)
 
 ## Rutas
@@ -24,7 +24,9 @@ npm run start:dev      # http://localhost:3000/api
 | * | `/api/admin/...` | Revisión y notificaciones (header `x-admin-token`) |
 
 Errores de validación: `400 { message, errores: { campo: mensaje } }` con los mismos mensajes del contrato.
-Justificación repetida (mismo RUT, NRC y fecha): `409`.
+Justificación repetida (mismo RUT y misma asignatura en días que se cruzan): `409`.
+
+El campo `nrcs` se envía repetido (una vez por asignatura) y las casillas como `"true"`; `MultipartPipe` los convierte antes de validar con Zod.
 
 ## Estructura
 
@@ -38,7 +40,7 @@ src/
 │   ├── lector-documento.ts     ← unpdf (texto) + tesseract.js (OCR)
 │   ├── verificador.ts          ← criterios y decisión (funciones puras, con tests)
 │   └── texto.ts                ← normalización y comparación tolerante a OCR
-└── notificaciones/             ← cron 08:00 + envío (carpeta local o SMTP)
+└── notificaciones/             ← cron 08:00 + aviso inmediato si la licencia está en curso (carpeta local o SMTP)
 data/
 ├── asignaturas.json            ← catálogo de ejemplo (editar o reemplazar por API)
 ├── db.json                     ← BD momentánea (se crea sola, no se versiona)

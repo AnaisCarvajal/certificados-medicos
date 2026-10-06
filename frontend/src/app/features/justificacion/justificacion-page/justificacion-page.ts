@@ -16,11 +16,13 @@ import {
   CARRERAS,
   CONVERTIBLES_A_PDF,
   DOCUMENTO,
+  DOMINIO_CORREO,
   ErrorValidacionSchema,
   JustificacionSchema,
+  MAX_ASIGNATURAS,
   MENSAJES_DOCUMENTO,
   type ResultadoJustificacion,
-  TIPOS_ACTIVIDAD,
+  TEXTOS_ACEPTACION,
   esConvertibleAPdf,
   esRutValido,
   etiquetaAsignatura,
@@ -47,9 +49,13 @@ export class JustificacionPage {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
 
-  protected readonly form = createJustificacionForm(inject(NonNullableFormBuilder));
+  private readonly fb = inject(NonNullableFormBuilder);
+
+  protected readonly form = createJustificacionForm(this.fb);
   protected readonly carreras = CARRERAS;
-  protected readonly tiposActividad = TIPOS_ACTIVIDAD;
+  protected readonly dominioCorreo = DOMINIO_CORREO;
+  protected readonly maxAsignaturas = MAX_ASIGNATURAS;
+  protected readonly textos = TEXTOS_ACEPTACION;
   protected readonly accept = [DOCUMENTO.extension, DOCUMENTO.mime, ...CONVERTIBLES_A_PDF].join(
     ',',
   );
@@ -68,7 +74,7 @@ export class JustificacionPage {
   protected readonly sendError = signal<string | null>(null);
   protected readonly erroresServidor = signal<Record<string, string>>({});
   protected readonly resultado = signal<ResultadoJustificacion | null>(null);
-  protected readonly asignaturaEnviada = signal<Asignatura | null>(null);
+  protected readonly asignaturasEnviadas = signal<Asignatura[]>([]);
 
   constructor() {
     this.cargarAsignaturas();
@@ -92,6 +98,31 @@ export class JustificacionPage {
         },
         error: () => this.estadoAsignaturas.set('error'),
       });
+  }
+
+  /** Agrega al FormArray la asignatura elegida en el select y deja el select listo para elegir otra. */
+  protected agregarAsignatura(selector: HTMLSelectElement): void {
+    const nrc = selector.value;
+    selector.value = '';
+    const nrcs = this.form.controls.nrcs;
+    if (nrc && !nrcs.value.includes(nrc) && nrcs.length < MAX_ASIGNATURAS) {
+      nrcs.push(this.fb.control(nrc));
+    }
+  }
+
+  protected quitarAsignatura(indice: number): void {
+    this.form.controls.nrcs.removeAt(indice);
+  }
+
+  /** Las que todavía no se agregan (así no se puede elegir dos veces la misma). */
+  protected asignaturasDisponibles(): Asignatura[] {
+    const elegidas = this.form.controls.nrcs.value;
+    return this.asignaturas().filter((a) => !elegidas.includes(a.nrc));
+  }
+
+  protected etiquetaPorNrc(nrc: string): string {
+    const asignatura = this.asignaturas().find((a) => a.nrc === nrc);
+    return asignatura ? etiquetaAsignatura(asignatura) : `NRC ${nrc}`;
   }
 
   protected errorFor(field: JustificacionField): string | null {
@@ -185,8 +216,8 @@ export class JustificacionPage {
       )
       .subscribe({
         next: (resultado) => {
-          this.asignaturaEnviada.set(
-            this.asignaturas().find((a) => a.nrc === datos.data.nrc) ?? null,
+          this.asignaturasEnviadas.set(
+            this.asignaturas().filter((a) => datos.data.nrcs.includes(a.nrc)),
           );
           this.resultado.set(resultado);
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -210,6 +241,8 @@ export class JustificacionPage {
 
   protected reset(): void {
     this.form.reset();
+    // reset() vacía los valores, pero NO quita los controles de un FormArray: hay que vaciarlo aparte.
+    this.form.controls.nrcs.clear();
     this.removeFile();
     this.submitted.set(false);
     this.sendError.set(null);
@@ -240,12 +273,14 @@ export class JustificacionPage {
     const nombres: Record<JustificacionField, string> = {
       nombreCompleto: 'tu nombre',
       rut: 'el RUT',
+      correo: 'el correo institucional',
       carrera: 'la carrera',
-      nrc: 'la asignatura',
+      nrcs: 'las asignaturas',
       nombreProfesional: 'el nombre del profesional',
-      fechaDesde: 'la fecha desde',
-      fechaHasta: 'la fecha hasta',
-      tipoActividad: 'el tipo de actividad',
+      fechaDesde: 'el primer día de licencia',
+      fechaHasta: 'el último día de licencia',
+      declaracionVeraz: 'la declaración',
+      consentimientoDatos: 'la autorización de uso de datos',
       documento: 'el certificado',
     };
     return (Object.keys(nombres) as JustificacionField[])

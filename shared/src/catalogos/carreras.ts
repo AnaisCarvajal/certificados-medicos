@@ -16,9 +16,9 @@ export interface Carrera {
 }
 
 export const CARRERAS = [
-  { codigo: 'Enfermería', nombre: 'ENF' },
-  { codigo: 'Kinesiología', nombre: 'KIN' },
-  { codigo: 'Nutrición', nombre: 'NUT' },
+  { codigo: 'ENF', nombre: 'Enfermería' },
+  { codigo: 'KIN', nombre: 'Kinesiología' },
+  { codigo: 'NUT', nombre: 'Nutrición' },
 ] as const satisfies readonly Carrera[];
 
 export type CodigoCarrera = (typeof CARRERAS)[number]['codigo'];
@@ -27,3 +27,8 @@ export const CODIGOS_CARRERA = CARRERAS.map((carrera) => carrera.codigo) as [
   CodigoCarrera,
   ...CodigoCarrera[],
 ];
+
+/** "ENF" → "Enfermería". Si el código no está en la lista, devuelve el código tal cual. */
+export function nombreCarrera(codigo: string): string {
+  return CARRERAS.find((carrera) => carrera.codigo === codigo)?.nombre ?? codigo;
+}

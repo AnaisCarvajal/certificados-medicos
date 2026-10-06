@@ -1,9 +1,15 @@
 import { z } from 'zod';
 import { NRC_REGEX } from './asignatura.schema';
 import { CODIGOS_CARRERA } from './catalogos/carreras';
-import { MOTIVOS, TIPOS_ACTIVIDAD } from './catalogos/tipos-actividad';
+import { MOTIVOS } from './catalogos/motivos';
 import { esFechaIsoValida } from './fechas';
 import { esRutValido, normalizarRut } from './rut';
+
+/** Máximo de asignaturas que se pueden justificar en un mismo envío. */
+export const MAX_ASIGNATURAS = 10;
+
+/** Solo se acepta el correo institucional de estudiantes. */
+export const DOMINIO_CORREO = '@alumnos.ucn.cl';
 
 /** Mensajes de error. Los muestra el frontend y los devuelve el backend: son los mismos. */
 export const MENSAJES = {
@@ -12,7 +18,12 @@ export const MENSAJES = {
   rut: 'Ingresa un RUT válido, por ejemplo 12.345.678-5',
   carrera: 'Selecciona una carrera de la lista',
   nrc: 'Escoge una asignatura de la lista',
-  tipoActividad: 'Selecciona un tipo de actividad',
+  asignaturas: 'Agrega al menos una asignatura',
+  asignaturasMaximo: `Puedes justificar hasta ${MAX_ASIGNATURAS} asignaturas por envío`,
+  asignaturaRepetida: 'Agregaste la misma asignatura más de una vez',
+  correo: `Ingresa tu correo institucional, por ejemplo nombre.apellido${DOMINIO_CORREO}`,
+  declaracion: 'Debes confirmar la declaración para enviar tu justificación',
+  consentimiento: 'Debes autorizar el uso de tus datos para enviar tu justificación',
   fecha: 'Ingresa una fecha válida',
   rangoFechas: 'La fecha hasta no puede ser anterior a la fecha desde',
   nombreCorto: 'Escribe al menos un nombre y un apellido',
@@ -40,6 +51,28 @@ const fechaIso = z
   .min(1, MENSAJES.requerido)
   .refine(esFechaIsoValida, MENSAJES.fecha);
 
+/** "Nombre.Apellido@Alumnos.UCN.cl " → válido (se compara sin espacios y en minúsculas). */
+export function esCorreoInstitucional(valor: string): boolean {
+  const correo = valor.trim().toLowerCase();
+  return (
+    correo.endsWith(DOMINIO_CORREO) &&
+    /^[a-z0-9._%+-]+$/.test(correo.slice(0, -DOMINIO_CORREO.length))
+  );
+}
+
+/**
+ * Textos que el estudiante acepta al enviar. Se guarda la VERSIÓN aceptada junto con la fecha,
+ * para poder demostrar qué se aceptó y cuándo (principio de responsabilidad, Ley 21.719).
+ * Si cambias un texto, sube la versión.
+ */
+export const TEXTOS_ACEPTACION = {
+  version: '2026-10',
+  declaracionVeraz:
+    'Declaro que la información entregada es verdadera y que las asignaturas marcadas tienen actividades durante los días de mi licencia.',
+  consentimientoDatos:
+    'Autorizo el uso de mis datos personales y de salud solo para justificar mi inasistencia y avisar a la coordinación de cada asignatura. No se guarda el diagnóstico.',
+} as const;
+
 /**
  * Schema del formulario de justificación (todo menos el archivo, que viaja aparte en el multipart).
  *
@@ -56,14 +89,29 @@ export const JustificacionSchema = z
       .refine(esRutValido, MENSAJES.rut)
       .transform(normalizarRut),
     carrera: z.enum(CODIGOS_CARRERA, { error: MENSAJES.carrera }),
-    nrc: z.string({ error: MENSAJES.nrc }).trim().regex(NRC_REGEX, MENSAJES.nrc),
+    correo: z
+      .string({ error: MENSAJES.requerido })
+      .trim()
+      .min(1, MENSAJES.requerido)
+      .max(120, MENSAJES.largo)
+      .refine(esCorreoInstitucional, MENSAJES.correo)
+      .transform((valor) => valor.toLowerCase()),
+    /** Una o más asignaturas (NRC). La licencia cubre días completos en todas ellas. */
+    nrcs: z
+      .array(z.string({ error: MENSAJES.nrc }).trim().regex(NRC_REGEX, MENSAJES.nrc), {
+        error: MENSAJES.asignaturas,
+      })
+      .min(1, MENSAJES.asignaturas)
+      .max(MAX_ASIGNATURAS, MENSAJES.asignaturasMaximo)
+      .refine((nrcs) => new Set(nrcs).size === nrcs.length, MENSAJES.asignaturaRepetida),
     nombreProfesional: nombrePersona,
     fechaDesde: fechaIso,
     fechaHasta: z
       .union([z.literal(''), fechaIso], { error: MENSAJES.fecha })
       .optional()
       .transform((valor) => valor || undefined),
-    tipoActividad: z.enum(TIPOS_ACTIVIDAD, { error: MENSAJES.tipoActividad }),
+    declaracionVeraz: z.literal(true, { error: MENSAJES.declaracion }),
+    consentimientoDatos: z.literal(true, { error: MENSAJES.consentimiento }),
     motivo: z.enum(MOTIVOS).default('CERTIFICADO_MEDICO'),
   })
   .refine((datos) => rangoFechasValido(datos.fechaDesde, datos.fechaHasta), {
@@ -79,7 +127,7 @@ export function rangoFechasValido(desde: string | undefined, hasta: string | und
   return !desde || !hasta || hasta >= desde;
 }
 
-/** Lo que envía el formulario (todo string, como sale de los inputs). */
+/** Lo que envía el formulario (como sale de los inputs: textos, la lista de NRC y las casillas). */
 export type JustificacionEntrada = z.input<typeof JustificacionSchema>;
 /** Lo que obtiene el backend tras validar y normalizar. */
 export type JustificacionDatos = z.output<typeof JustificacionSchema>;
@@ -89,12 +137,14 @@ export type CampoJustificacion = keyof typeof JustificacionSchema.shape;
 export const CAMPOS_FORMULARIO = [
   'nombreCompleto',
   'rut',
+  'correo',
   'carrera',
-  'nrc',
+  'nrcs',
   'nombreProfesional',
   'fechaDesde',
   'fechaHasta',
-  'tipoActividad',
+  'declaracionVeraz',
+  'consentimientoDatos',
 ] as const satisfies readonly CampoJustificacion[];
 
 /** Convierte los errores de Zod en `{ campo: mensaje }` (primer error de cada campo). */

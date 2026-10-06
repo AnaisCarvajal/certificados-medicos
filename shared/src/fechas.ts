@@ -34,3 +34,33 @@ export function formatearFecha(fecha: string): string {
   const [anio, mes, dia] = fecha.split('-');
   return `${dia}-${mes}-${anio}`;
 }
+
+/** ¿Los rangos [desdeA, hastaA] y [desdeB, hastaB] comparten al menos un día? (`hasta` vacío = un solo día) */
+export function rangosSeTraslapan(
+  desdeA: string,
+  hastaA: string | undefined,
+  desdeB: string,
+  hastaB: string | undefined,
+): boolean {
+  return desdeA <= (hastaB ?? desdeB) && desdeB <= (hastaA ?? desdeA);
+}
+
+export type EtapaLicencia = 'futura' | 'en-curso' | 'terminada';
+
+/**
+ * En qué etapa está una licencia respecto de `hoy` (todas en "YYYY-MM-DD").
+ * Decide CUÁNDO se avisa a coordinación:
+ *  - futura    → a las 08:00 del primer día de licencia
+ *  - en-curso  → apenas se aprueba (para que no alcance a asistir a otra actividad ese mismo día)
+ *  - terminada → a las 08:00 siguientes, como aviso retroactivo
+ */
+export function etapaLicencia(
+  desde: string,
+  hasta: string | undefined,
+  hoy: string,
+): EtapaLicencia {
+  if (hoy < desde) {
+    return 'futura';
+  }
+  return hoy <= (hasta ?? desde) ? 'en-curso' : 'terminada';
+}

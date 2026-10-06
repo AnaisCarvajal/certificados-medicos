@@ -4,7 +4,7 @@
  */
 export * from './asignatura.schema';
 export * from './catalogos/carreras';
-export * from './catalogos/tipos-actividad';
+export * from './catalogos/motivos';
 export * from './documento';
 export * from './fechas';
 export * from './justificacion.schema';

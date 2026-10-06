@@ -23,12 +23,18 @@ export class JustificacionesService {
       .pipe(map((respuesta) => ListaAsignaturasSchema.parse(respuesta)));
   }
 
-  /** Envía los datos ya validados/normalizados por `JustificacionSchema` y el certificado en PDF. */
+  /**
+   * Envía los datos ya validados/normalizados por `JustificacionSchema` y el certificado en PDF.
+   * En multipart todo viaja como texto: una lista se envía repitiendo el campo (`nrcs=41210&nrcs=41211`)
+   * y las casillas como "true". El backend lo vuelve a convertir con `MultipartPipe`.
+   */
   enviar(datos: JustificacionDatos, documento: File): Observable<ResultadoJustificacion> {
     const formulario = new FormData();
     for (const [campo, valor] of Object.entries(datos)) {
-      if (valor !== undefined && valor !== '') {
-        formulario.append(campo, String(valor));
+      for (const item of Array.isArray(valor) ? valor : [valor]) {
+        if (item !== undefined && item !== '') {
+          formulario.append(campo, String(item));
+        }
       }
     }
     formulario.append(DOCUMENTO.campo, documento, documento.name);
