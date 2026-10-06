@@ -1,5 +1,7 @@
 # Justificación de inasistencias con certificado médico (EIC · UCN)
 
+# https://justificaciones-eic.onrender.com/
+
 Formulario (Angular) + API (Nest) que recibe certificados médicos, **los revisa automáticamente** y:
 
 - **APROBADA** → se guarda en la BD (sin diagnóstico) y se avisa a la coordinación de **cada asignatura** (ver [Cuándo se avisa](#cuándo-se-avisa-a-coordinación)).
