@@ -102,9 +102,15 @@ export class JustificacionesService {
       notasInternas.push(
         `Lectura automática insuficiente (método ${lectura.metodo}, confianza ${lectura.confianza}).`,
       );
-    } else if (estado === 'EN_REVISION' && !repetidos.length) {
+    } else if (estado === 'EN_REVISION' && resultado.faltantes.length) {
       notasInternas.push(
         `OCR con confianza ${lectura.confianza}: ${resultado.faltantes.join(' ')}`,
+      );
+    }
+    if (resultado.rutDistinto && estado !== 'RECHAZADA') {
+      // No se guarda el RUT encontrado: puede ser de otra persona (por ejemplo, el profesional).
+      notasInternas.push(
+        'El certificado trae un RUT distinto al ingresado por el estudiante (puede ser el del profesional): verificar a quién pertenece el certificado.',
       );
     }
 

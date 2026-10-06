@@ -3,8 +3,10 @@ import {
   type Estado,
   cuerpoRut,
   diasEntre,
+  esRutValido,
   fechaIso,
   formatearFecha,
+  normalizarRut,
   sumarDias,
 } from '../contrato';
 import { nombreAparece, normalizarTexto, palabras } from './texto';
@@ -27,9 +29,17 @@ export interface ResultadoCriterios {
   fechasEncontradas: string[];
   /** Mensajes para el estudiante sobre lo que no se encontró. */
   faltantes: string[];
+  /**
+   * El certificado trae al menos un RUT válido y NINGUNO es el del estudiante.
+   * No se rechaza por esto (ese RUT puede ser el del profesional), pero tampoco se aprueba solo: va a revisión.
+   */
+  rutDistinto: boolean;
 }
 
-/** Criterios que deben cumplirse para aprobar automáticamente. El RUT es informativo (muchos certificados no lo traen). */
+/**
+ * Criterios que deben cumplirse para aprobar automáticamente. El RUT no es obligatorio (muchos certificados
+ * no lo traen), pero si el certificado trae RUT y no es el del estudiante, `decidirEstado` lo manda a revisión.
+ */
 export const CRITERIOS_OBLIGATORIOS: readonly Criterio[] = [
   'nombreAlumno',
   'profesional',
@@ -190,6 +200,24 @@ export function fechasCubren(
   return intervalos.some(([inicio, fin]) => inicio <= desde && fin >= hasta);
 }
 
+/**
+ * RUTs que aparecen en el texto ("12.345.678-5", "12345678-5", "7.654.321-K"), normalizados ("12345678-5").
+ * Solo se cuentan los que tienen dígito verificador válido, para no confundir otros números (folios, teléfonos).
+ * Exige el guion antes del dígito verificador: sin él, cualquier número largo podría parecer un RUT.
+ */
+export function extraerRuts(texto: string): string[] {
+  const encontrados = new Set<string>();
+  const patron =
+    /(?<![\d.])(\d{1,2}(?:[.\s]?\d{3}){2})\s*[-‐–]\s*([\dkK])(?![\dkK])/g;
+  for (const [, cuerpo, digito] of texto.matchAll(patron)) {
+    const rut = `${cuerpo}-${digito}`;
+    if (esRutValido(rut)) {
+      encontrados.add(normalizarRut(rut));
+    }
+  }
+  return [...encontrados];
+}
+
 export function rutAparece(rut: string, textoOriginal: string): boolean {
   const cuerpo = cuerpoRut(rut);
   // Une los dígitos separados por puntos o espacios: "12.345.678-5" → "12345678-5"
@@ -250,7 +278,8 @@ export function verificarCertificado(
         : `El certificado no indica fechas que cubran tu inasistencia ${rango}.`,
     );
   }
-  return { criterios, fechasEncontradas, faltantes };
+  const rutDistinto = !criterios.rutAlumno && extraerRuts(texto).length > 0;
+  return { criterios, fechasEncontradas, faltantes, rutDistinto };
 }
 
 export interface Lectura {
@@ -284,6 +313,7 @@ export const MENSAJE_REVISION =
 /**
  * Regla de decisión:
  *  - ilegible (foto borrosa, escaneo malo)                     → EN_REVISION
+ *  - legible y cumple todo, pero el certificado trae otro RUT  → EN_REVISION (¿certificado de otra persona?)
  *  - legible y cumple todos los criterios obligatorios          → APROBADA
  *  - legible por OCR con confianza media y falta algo           → EN_REVISION (el OCR pudo equivocarse)
  *  - legible y falta algo                                       → RECHAZADA, indicando qué falta
@@ -305,7 +335,9 @@ export function decidirEstado(
     (criterio) => resultado.criterios[criterio],
   );
   if (cumple) {
-    return { estado: 'APROBADA', legible, observaciones: [] };
+    return resultado.rutDistinto
+      ? { estado: 'EN_REVISION', legible, observaciones: [MENSAJE_REVISION] }
+      : { estado: 'APROBADA', legible, observaciones: [] };
   }
   if (
     lectura.metodo === 'ocr' &&

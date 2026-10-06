@@ -105,6 +105,31 @@ describe('Justificaciones (e2e)', () => {
     expect(body.observaciones[0]).toContain('Pedro Castillo');
   });
 
+  it('manda a revisión si el certificado trae otro RUT, sin decirle el motivo al estudiante', async () => {
+    // Otro archivo (otro hash) para probar solo la regla del RUT y no la de documento repetido.
+    const otroCertificado = crearPdfTexto([
+      'CLINICA DEL NORTE',
+      'CERTIFICADO MEDICO',
+      'Dr. Juan Andrés Soto Pérez certifica que el paciente',
+      'Anaís Valentina Rodríguez Pérez, RUT 12.345.678-5,',
+      'fue atendida el 10/09/2026 y requiere reposo por 2 dias.',
+    ]);
+    const { body } = await enviar(
+      { ...CAMPOS, rut: '11.111.111-1', nrcs: ['41210'] },
+      otroCertificado,
+    ).expect(201);
+    expect(body.estado).toBe('EN_REVISION');
+    expect(JSON.stringify(body)).not.toContain('RUT');
+
+    const { body: detalle } = await request(app.getHttpServer())
+      .get(`/api/admin/justificaciones/${body.id}`)
+      .set('x-admin-token', 'token-de-prueba')
+      .expect(200);
+    expect(detalle.notasInternas.join(' ')).toContain('RUT distinto');
+    // No se guarda el RUT ajeno que trae el certificado.
+    expect(JSON.stringify(detalle)).not.toContain('12345678-5');
+  });
+
   it('valida los campos y el archivo con el contrato', async () => {
     const campos = await enviar(
       {

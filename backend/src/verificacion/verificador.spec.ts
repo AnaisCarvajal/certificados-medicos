@@ -2,6 +2,7 @@ import {
   decidirEstado,
   extraerDiasReposo,
   extraerFechas,
+  extraerRuts,
   fechasCubren,
   rutAparece,
   verificarCertificado,
@@ -151,5 +152,62 @@ describe('verificarCertificado + decidirEstado', () => {
         UMBRALES,
       ).estado,
     ).toBe('EN_REVISION');
+  });
+});
+
+describe('RUT del certificado', () => {
+  it('extrae solo RUTs con dígito verificador válido y con guion', () => {
+    expect(
+      extraerRuts(
+        'Paciente RUT 12.345.678-5, médico RUN 7.654.321-6, otro 7.654.321-K. Folio 12345678-0. Fono 987654321.',
+      ),
+    ).toEqual(['12345678-5', '7654321-6']);
+    expect(extraerRuts('RUT: 12 345 678 - 5')).toEqual(['12345678-5']);
+    expect(extraerRuts('Sin RUT, solo el folio 2026-0915')).toEqual([]);
+  });
+
+  it('manda a revisión si el certificado trae otro RUT y no el del estudiante', () => {
+    const resultado = verificarCertificado(CERTIFICADO, {
+      ...DATOS,
+      rut: '11111111-1',
+    });
+    expect(resultado.rutDistinto).toBe(true);
+    const decision = decidirEstado(
+      { texto: CERTIFICADO, metodo: 'texto', confianza: 100 },
+      resultado,
+      UMBRALES,
+    );
+    expect(decision.estado).toBe('EN_REVISION');
+    // Al estudiante no se le dice el motivo: así no aprende a esquivar el control.
+    expect(decision.observaciones.join(' ')).not.toContain('RUT');
+  });
+
+  it('aprueba si el certificado no trae RUT (muchos no lo traen)', () => {
+    const sinRut = CERTIFICADO.replace(', RUT 12.345.678-5', '');
+    const resultado = verificarCertificado(sinRut, {
+      ...DATOS,
+      rut: '11111111-1',
+    });
+    expect(resultado.rutDistinto).toBe(false);
+    expect(
+      decidirEstado(
+        { texto: sinRut, metodo: 'texto', confianza: 100 },
+        resultado,
+        UMBRALES,
+      ).estado,
+    ).toBe('APROBADA');
+  });
+
+  it('aprueba si aparecen el RUT del estudiante y el del profesional', () => {
+    const conMedico = `${CERTIFICADO}\n  Dra. María Fernández, RUT 7.654.321-6`;
+    const resultado = verificarCertificado(conMedico, DATOS);
+    expect(resultado.rutDistinto).toBe(false);
+    expect(
+      decidirEstado(
+        { texto: conMedico, metodo: 'texto', confianza: 100 },
+        resultado,
+        UMBRALES,
+      ).estado,
+    ).toBe('APROBADA');
   });
 });

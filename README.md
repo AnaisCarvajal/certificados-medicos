@@ -3,7 +3,7 @@
 Formulario (Angular) + API (Nest) que recibe certificados médicos, **los revisa automáticamente** y:
 
 - **APROBADA** → se guarda en la BD (sin diagnóstico) y se avisa a la coordinación de **cada asignatura** (ver [Cuándo se avisa](#cuándo-se-avisa-a-coordinación)).
-- **EN_REVISION** → la lectura no fue concluyente (foto borrosa, escaneo malo, documento repetido): una persona lo revisa.
+- **EN_REVISION** → una persona lo revisa. Pasa cuando la lectura no fue concluyente (foto borrosa, escaneo malo), cuando el mismo archivo ya lo presentó otro RUT, o cuando el certificado trae un RUT distinto al ingresado. Al estudiante siempre se le muestra el mismo mensaje; el motivo queda en `notasInternas` para la revisora.
 - **RECHAZADA** → al estudiante se le dice qué le falta al certificado (nombre, profesional o fechas).
 
 ```
@@ -93,8 +93,12 @@ Los datos de salud son datos sensibles. Por eso:
    - nombre del profesional que se ingresó,
    - fechas que cubran la inasistencia (fecha exacta, "reposo por N días" o rango "desde/hasta"),
    - que parezca un documento médico.
-   El RUT del estudiante se registra si aparece, pero no es obligatorio (muchos certificados no lo traen).
-4. Decide el estado (umbrales configurables en `.env`) y responde al estudiante.
+   El RUT del estudiante no es obligatorio (muchos certificados no lo traen). Pero si el certificado trae algún RUT
+   válido y **ninguno es el del estudiante**, no se aprueba solo: va a revisión (ese RUT puede ser el del profesional, por eso no se rechaza).
+   El RUT ajeno no se guarda.
+4. **Documento repetido:** se guarda el hash SHA-256 del archivo. Si el mismo archivo ya lo presentó **otro RUT**, va a revisión.
+   Solo detecta archivos idénticos: una foto nueva o un PDF guardado de nuevo tienen otro hash (ahí protege la regla del nombre).
+5. Decide el estado (umbrales configurables en `.env`) y responde al estudiante.
 
 **Datos sensibles:** nunca se guarda el texto del certificado ni el diagnóstico. El PDF solo se conserva mientras la justificación está EN_REVISION y se borra cuando la persona revisora decide. Se guarda el hash SHA-256 del archivo para detectar el mismo certificado presentado por otro RUT.
 
