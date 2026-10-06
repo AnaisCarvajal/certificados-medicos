@@ -68,3 +68,56 @@ export class SmtpCartero extends Cartero {
     return this.transporte;
   }
 }
+
+/**
+ * Envío por la API HTTP de Brevo (https://api.brevo.com). Sirve en servidores que bloquean el SMTP
+ * (el plan gratuito de Render bloquea los puertos 25, 465 y 587). El remitente de MAIL_FROM debe
+ * estar verificado en la cuenta de Brevo.
+ */
+export class BrevoCartero extends Cartero {
+  private readonly remitente: { name?: string; email: string };
+
+  constructor(
+    private readonly apiKey: string,
+    remitente: string,
+  ) {
+    super();
+    this.remitente = separarRemitente(remitente);
+  }
+
+  async enviar(correo: Correo): Promise<void> {
+    const respuesta = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': this.apiKey,
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: this.remitente,
+        to: [{ email: correo.para }],
+        subject: correo.asunto,
+        textContent: correo.texto,
+        ...(correo.html ? { htmlContent: correo.html } : {}),
+      }),
+    });
+    if (!respuesta.ok) {
+      throw new Error(
+        `Brevo respondió ${respuesta.status}: ${(await respuesta.text()).slice(0, 300)}`,
+      );
+    }
+  }
+}
+
+/** "Justificaciones EIC <no-responder@ucn.cl>" → { name: 'Justificaciones EIC', email: 'no-responder@ucn.cl' } */
+export function separarRemitente(valor: string): {
+  name?: string;
+  email: string;
+} {
+  const coincidencia = /^\s*(.*?)\s*<\s*([^>]+?)\s*>\s*$/.exec(valor);
+  if (!coincidencia) {
+    return { email: valor.trim() };
+  }
+  const [, nombre, email] = coincidencia;
+  return nombre ? { name: nombre.replace(/^"|"$/g, ''), email } : { email };
+}

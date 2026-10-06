@@ -1,0 +1,33 @@
+# Despliegue en Render con un clic ("Blueprint"): crea la app (Docker) y una base PostgreSQL.
+# Guía paso a paso: DESPLIEGUE.md
+services:
+  - type: web
+    runtime: docker
+    name: justificaciones-eic
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/salud
+    envVars:
+      - key: DB_DRIVER
+        value: postgres
+      - key: DATABASE_URL
+        fromDatabase:
+          name: justificaciones-bd
+          property: connectionString
+      # Token para las rutas /api/admin (revisión). Render lo genera; lo ves en Environment.
+      - key: ADMIN_TOKEN
+        generateValue: true
+      # Correos reales: el plan gratis bloquea SMTP, así que se usa la API de Brevo (ver DESPLIEGUE.md).
+      # Si los dejas vacíos, la app funciona igual pero los avisos no salen del servidor.
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+
+databases:
+  - name: justificaciones-bd
+    databaseName: justificaciones
+    user: justificaciones
+    plan: free
+    # Sin acceso desde internet: solo la app (red interna de Render) se conecta a la BD.
+    ipAllowList: []

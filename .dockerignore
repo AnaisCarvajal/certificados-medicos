@@ -1,0 +1,14 @@
+# Lo que NO se copia a la imagen (más rápido y sin datos locales ni secretos).
+**/node_modules
+**/dist
+**/.angular
+**/coverage
+**/.env
+**/.env.*
+!**/.env.example
+backend/data/db.json*
+backend/data/outbox
+backend/storage
+.git
+*.patch
+*.zip

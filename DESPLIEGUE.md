@@ -1,0 +1,116 @@
+# Despliegue: Docker en local y link público (Render)
+
+Todo corre en **una sola imagen Docker**: el formulario Angular ya compilado + la API Nest, en la misma URL.
+La base de datos es **PostgreSQL** (provisoria) y es **enchufable**: ver [Cambiar la base de datos](#cambiar-la-base-de-datos).
+
+```
+Navegador ──> https://tu-app.onrender.com
+                 ├── /            formulario (Angular)
+                 └── /api/...     API (Nest) ──> PostgreSQL
+```
+
+## 1. Probar en tu computador con Docker
+
+Requisito: Docker Desktop abierto.
+
+```powershell
+cd C:\Users\anais\OneDrive\Documentos\Github\certificados-medicos
+docker compose up --build
+```
+
+La primera vez tarda unos minutos (descarga e instala todo). Cuando veas `Nest application successfully started`:
+
+| Qué | Dónde |
+| --- | --- |
+| Formulario | http://localhost:8080 |
+| Correos que enviaría a coordinación (buzón de prueba Mailpit) | http://localhost:8025 |
+| Estado de la app | http://localhost:8080/api/salud |
+| Base de datos (DBeaver, pgAdmin) | `localhost:5432`, usuario, clave y base: `justificaciones` |
+
+- Detener: `Ctrl + C` en esa ventana, o `docker compose down`.
+- Borrar también los datos de la BD: `docker compose down -v`.
+- Rutas de revisión: header `x-admin-token: demo-local`.
+
+## 2. Subir los cambios a GitHub
+
+Render despliega desde tu repositorio, así que primero sube tus cambios:
+
+```powershell
+git add .
+git commit -m "PostgreSQL, Docker y despliegue en Render"
+git push
+```
+
+## 3. Crear el link público en Render
+
+1. Entra a https://render.com y crea una cuenta con **"Sign in with GitHub"**.
+2. Arriba a la derecha: **New → Blueprint**.
+3. Conecta tu repositorio `certificados-medicos`. Render lee el archivo `render.yaml` y te muestra lo que va a crear:
+   la app `justificaciones-eic` y la base `justificaciones-bd`.
+4. Te pedirá dos valores (`BREVO_API_KEY` y `MAIL_FROM`). **Puedes dejarlos vacíos** por ahora (ver paso 4).
+5. **Apply**. La primera construcción tarda entre 5 y 10 minutos.
+6. Cuando termine, en la app verás la URL pública, por ejemplo `https://justificaciones-eic.onrender.com`. Ese es el link para el cliente.
+
+Cada vez que hagas `git push` a `main`, Render vuelve a construir y publicar solo.
+
+**Tu token de administración:** en Render, abre la app → **Environment** → `ADMIN_TOKEN` (Render lo generó solo).
+
+## 4. Correos reales (opcional, recomendado para la demo)
+
+El plan gratis de Render **bloquea el SMTP**, por eso la app puede enviar por la API de **Brevo** (gratis, sin dominio propio):
+
+1. Crea una cuenta en https://www.brevo.com.
+2. **Senders, Domains & Dedicated IPs → Senders → Add a sender**: agrega tu correo y confírmalo desde tu bandeja.
+3. **SMTP & API → API Keys → Generate a new API key**. Copia la clave.
+4. En Render → tu app → **Environment**:
+   - `BREVO_API_KEY` = la clave
+   - `MAIL_FROM` = `Justificaciones EIC <tu-correo-verificado@...>`
+5. **Save changes** (la app se reinicia sola).
+
+Para que el cliente **vea** los avisos, cambia en `backend/data/asignaturas.json` el `coordinadorEmail`
+de las asignaturas que usarán en la demo por tu correo o el del cliente, y haz `git push`.
+
+## 5. Antes de la reunión
+
+- **Abre el link 1 minuto antes.** En el plan gratis, la app se "duerme" tras 15 minutos sin visitas y tarda cerca de un minuto en despertar.
+- **Usa datos ficticios.** No subas certificados reales de estudiantes hasta que la institución apruebe el uso de datos (Ley 21.719).
+- Para mostrar el aviso de las 08:00 sin esperar, envíalo a mano desde PowerShell:
+
+  ```powershell
+  Invoke-RestMethod -Method Post `
+    -Uri "https://justificaciones-eic.onrender.com/api/admin/notificaciones/enviar" `
+    -Headers @{ "x-admin-token" = "TU_ADMIN_TOKEN" }
+  ```
+
+  Las licencias que están **en curso** se avisan solas apenas se aprueban.
+
+## Límites del plan gratis (para la demo está bien; para producción, no)
+
+| Límite | Efecto | Solución en producción |
+| --- | --- | --- |
+| La app se duerme sin visitas | El aviso de las 08:00 no corre si está dormida | Plan pagado o servidor de la universidad |
+| La BD gratis expira a los 30 días | Se pierden los datos de la demo | Plan pagado o BD de la universidad |
+| CPU muy baja (0,1) | Las **fotos** (OCR) tardan bastante más; los PDF digitales van rápido | Más CPU |
+| Sin SMTP | Correos solo por API (Brevo) | SMTP institucional (Office 365) con `SMTP_HOST` |
+
+## Cambiar la base de datos
+
+El código solo conoce dos piezas abstractas: `JustificacionesRepositorio` (justificaciones) y `AlmacenDocumentos`
+(PDFs en revisión). Cuál se usa se decide en `backend/src/justificaciones/justificaciones.module.ts` según `DB_DRIVER`.
+
+- **Otro PostgreSQL** (de la universidad, Neon, Supabase…): solo cambia `DATABASE_URL` (y `DATABASE_SSL=true` si es externo). Las tablas se crean solas.
+- **Otro motor** (MySQL, SQL Server, Oracle): crea una clase como `backend/src/justificaciones/postgres.repositorio.ts`
+  con el SQL de ese motor, agrega su caso en `justificaciones.module.ts` y su valor en `DB_DRIVER`. Nada más cambia:
+  ni el servicio, ni las notificaciones, ni el frontend.
+
+Las tablas usan tipos simples (`text`, `bytea`) y el registro completo va como JSON en la columna `datos`, validado con el
+schema del contrato al leerlo, para que portar el SQL sea fácil.
+
+Prueba de la clase PostgreSQL contra una BD real:
+
+```powershell
+docker compose up -d bd
+cd backend
+$env:TEST_DATABASE_URL="postgres://justificaciones:justificaciones@localhost:5432/justificaciones"
+npm test -- postgres
+```

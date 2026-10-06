@@ -9,10 +9,19 @@ export interface Configuracion {
   corsOrigenes: string[];
   /** Token para las rutas /api/admin. Si no está definido, esas rutas quedan deshabilitadas. */
   adminToken?: string;
+  /**
+   * Carpeta con el frontend ya compilado (Angular). Si existe, el backend lo sirve en la misma URL
+   * que la API (una sola imagen Docker, sin CORS). En desarrollo se deja vacío y se usa `ng serve`.
+   */
+  frontendDir?: string;
   db: {
-    /** "json" (archivo local, por defecto) | "memoria" (tests). */
-    driver: 'json' | 'memoria';
+    /** "json" (archivo local, por defecto) | "postgres" (DATABASE_URL) | "memoria" (tests). */
+    driver: 'json' | 'memoria' | 'postgres';
     archivo: string;
+    /** postgres://usuario:clave@host:5432/base */
+    url?: string;
+    /** true para bases administradas a las que se conecta desde fuera de su red. */
+    ssl: boolean;
   };
   asignaturas: {
     /** "archivo" (JSON local) | "api" (HTTP externo). */
@@ -22,7 +31,9 @@ export interface Configuracion {
     apiToken?: string;
   };
   documentos: {
-    /** Carpeta donde se guardan los PDF que quedan EN_REVISION. */
+    /** "carpeta" (disco local) | "postgres" (tabla `documentos`). Por defecto sigue a DB_DRIVER. */
+    driver: 'carpeta' | 'postgres';
+    /** Carpeta donde se guardan los PDF que quedan EN_REVISION (driver "carpeta"). */
     directorio: string;
   };
   verificacion: {
@@ -40,7 +51,11 @@ export interface Configuracion {
     zonaHoraria: string;
   };
   correo: {
-    /** Si no hay SMTP_HOST, los correos se escriben en `data/outbox/` y en el log (modo desarrollo). */
+    /**
+     * Prioridad: BREVO_API_KEY (API HTTP, sirve donde el SMTP está bloqueado, como Render gratis) →
+     * SMTP_HOST → si no hay ninguno, los correos se escriben en `data/outbox/` (modo desarrollo).
+     */
+    brevoApiKey?: string;
     smtpHost?: string;
     smtpPort: number;
     smtpSeguro: boolean;
@@ -73,15 +88,25 @@ const booleano = (nombre: string, porDefecto: boolean): boolean => {
 };
 
 export function cargarConfiguracion(): Configuracion {
+  const driverBd = texto('DB_DRIVER');
+  const bd: Configuracion['db']['driver'] =
+    driverBd === 'memoria' || driverBd === 'postgres' ? driverBd : 'json';
+  const url = texto('DATABASE_URL');
+  if (bd === 'postgres' && !url) {
+    throw new Error('DB_DRIVER=postgres requiere DATABASE_URL');
+  }
   return {
     puerto: numero('PORT', 3000),
     corsOrigenes: (texto('CORS_ORIGIN') ?? 'http://localhost:4200')
       .split(',')
       .map((o) => o.trim()),
     adminToken: texto('ADMIN_TOKEN'),
+    frontendDir: texto('FRONTEND_DIR'),
     db: {
-      driver: texto('DB_DRIVER') === 'memoria' ? 'memoria' : 'json',
+      driver: bd,
       archivo: texto('DB_FILE') ?? 'data/db.json',
+      url,
+      ssl: booleano('DATABASE_SSL', false),
     },
     asignaturas: {
       fuente: texto('ASIGNATURAS_FUENTE') === 'api' ? 'api' : 'archivo',
@@ -90,6 +115,11 @@ export function cargarConfiguracion(): Configuracion {
       apiToken: texto('ASIGNATURAS_API_TOKEN'),
     },
     documentos: {
+      driver:
+        (texto('DOCUMENTOS_DRIVER') ??
+          (bd === 'postgres' ? 'postgres' : 'carpeta')) === 'postgres'
+          ? 'postgres'
+          : 'carpeta',
       directorio: texto('DOCUMENTOS_DIR') ?? 'storage/certificados',
     },
     verificacion: {
@@ -103,6 +133,7 @@ export function cargarConfiguracion(): Configuracion {
       zonaHoraria: texto('NOTIFICACIONES_TZ') ?? 'America/Santiago',
     },
     correo: {
+      brevoApiKey: texto('BREVO_API_KEY'),
       smtpHost: texto('SMTP_HOST'),
       smtpPort: numero('SMTP_PORT', 587),
       smtpSeguro: booleano('SMTP_SECURE', false),

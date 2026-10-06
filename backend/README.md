@@ -22,6 +22,7 @@ npm run start:dev      # http://localhost:3000/api
 | GET | `/api/asignaturas` | Lista para el desplegable (sin correos) |
 | POST | `/api/justificaciones` | multipart: campos de `JustificacionSchema` + `documento` (PDF) → `{ id, estado, observaciones, creadaEn }` |
 | * | `/api/admin/...` | Revisión y notificaciones (header `x-admin-token`) |
+| GET | `/api/salud` | `{ estado: 'ok' }` si la app y la BD responden (health check de Docker y Render) |
 
 Errores de validación: `400 { message, errores: { campo: mensaje } }` con los mismos mensajes del contrato.
 Justificación repetida (mismo RUT y misma asignatura en días que se cruzan): `409`.
@@ -35,7 +36,7 @@ src/
 ├── contrato.ts                 ← re-exporta ../../shared/src
 ├── config/                     ← variables de entorno (.env.example)
 ├── asignaturas/                ← fuente: archivo JSON o API externa
-├── justificaciones/            ← controlador, servicio, repositorio (BD JSON), almacén de PDFs
+├── justificaciones/            ← controlador, servicio, repositorios (JSON y PostgreSQL), almacén de PDFs
 ├── verificacion/
 │   ├── lector-documento.ts     ← unpdf (texto) + tesseract.js (OCR)
 │   ├── verificador.ts          ← criterios y decisión (funciones puras, con tests)

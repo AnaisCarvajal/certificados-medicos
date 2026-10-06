@@ -1,0 +1,44 @@
+# Prueba local completa, igual a como corre en el servidor:
+#   docker compose up --build
+#   Formulario:         http://localhost:8080
+#   Correos de prueba:  http://localhost:8025   (buzón Mailpit: aquí llegan los avisos a coordinación)
+#   BD (para DBeaver/pgAdmin): localhost:5432 · usuario/clave/base: justificaciones
+services:
+  bd:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: justificaciones
+      POSTGRES_USER: justificaciones
+      POSTGRES_PASSWORD: justificaciones
+    ports:
+      - "5432:5432"
+    volumes:
+      - bd-datos:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U justificaciones -d justificaciones"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  correo:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025"
+
+  app:
+    build: .
+    ports:
+      - "8080:3000"
+    environment:
+      DB_DRIVER: postgres
+      DATABASE_URL: postgres://justificaciones:justificaciones@bd:5432/justificaciones
+      ADMIN_TOKEN: demo-local
+      SMTP_HOST: correo
+      SMTP_PORT: "1025"
+      MAIL_FROM: Justificaciones EIC <no-responder@localhost>
+    depends_on:
+      bd:
+        condition: service_healthy
+
+volumes:
+  bd-datos:

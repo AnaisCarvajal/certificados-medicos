@@ -30,7 +30,15 @@ medical_certificate/
 
 Si cambias una regla en `shared/`, cambia en ambos lados a la vez. El frontend lo importa como `@shared` y el backend desde `src/contrato.ts`.
 
-## Poner en marcha (local)
+## Docker y link público
+
+```bash
+docker compose up --build   # formulario en http://localhost:8080 · correos de prueba en http://localhost:8025
+```
+
+Para publicar en internet (Render, con PostgreSQL) y mostrarlo al cliente: **[DESPLIEGUE.md](DESPLIEGUE.md)**.
+
+## Poner en marcha (local, sin Docker)
 
 Requisitos: Node.js 22.22.3+ o 24.15+.
 
@@ -110,10 +118,10 @@ Requieren el header `x-admin-token: <ADMIN_TOKEN>`:
 
 | Pieza | Hoy (local) | Cómo cambiarla |
 | --- | --- | --- |
-| BD | `backend/data/db.json` (formato v2) | Nueva clase que extienda `JustificacionesRepositorio` (Postgres, Mongo…). Si tienes un `db.json` de la versión anterior (v1), bórralo o renómbralo: son datos de prueba. |
+| BD | `backend/data/db.json` (formato v2) o PostgreSQL (`DB_DRIVER=postgres` + `DATABASE_URL`) | Otra clase que extienda `JustificacionesRepositorio` (ver [DESPLIEGUE.md](DESPLIEGUE.md#cambiar-la-base-de-datos)). Si tienes un `db.json` v1, bórralo o renómbralo: son datos de prueba. |
 | Asignaturas | `backend/data/asignaturas.json` | `ASIGNATURAS_FUENTE=api` + `ASIGNATURAS_API_URL` (debe devolver `[{ nrc, nombre, coordinador, coordinadorEmail }]`) |
-| Correos | `.txt` en `backend/data/outbox/` | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`… |
+| Correos | `.txt` en `backend/data/outbox/` | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`… o `BREVO_API_KEY` (API HTTP, para servidores sin SMTP) |
 | Horario de avisos | 08:00 America/Santiago | `NOTIFICACIONES_CRON`, `NOTIFICACIONES_TZ` |
-| PDFs en revisión | `backend/storage/certificados/` | Nueva clase que extienda `AlmacenDocumentos` (S3, Blob…) |
+| PDFs en revisión | `backend/storage/certificados/` (o tabla `documentos` con PostgreSQL) | `DOCUMENTOS_DRIVER`, o una nueva clase que extienda `AlmacenDocumentos` (S3, Blob…) |
 | URL de la API (frontend) | `/api` | `frontend/src/environments/environment.ts` + `CORS_ORIGIN` en el backend |
 | Motor de lectura | unpdf + tesseract.js | Nueva clase que extienda `LectorDocumento` |
