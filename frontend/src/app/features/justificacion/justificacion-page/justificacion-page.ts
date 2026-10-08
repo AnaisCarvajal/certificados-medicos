@@ -129,9 +129,15 @@ export class JustificacionPage {
     if (field === 'documento' && this.errorConversion()) {
       return this.errorConversion();
     }
-    if (!this.submitted()) {
+
+    const control = this.form.controls[field];
+
+    const mostrarError = this.submitted() || control.touched || control.dirty;
+
+    if (!mostrarError) {
       return null;
     }
+
     const servidor = this.erroresServidor()[field];
     if (servidor) {
       return servidor;
