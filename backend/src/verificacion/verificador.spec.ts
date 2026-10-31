@@ -4,7 +4,7 @@ import {
   extraerDiasReposo,
   extraerFechas,
   extraerRuts,
-  fechasCubren,
+  fechasCoinciden,
   rutAparece,
   verificarCertificado,
 } from './verificador';
@@ -72,34 +72,37 @@ describe('extracción', () => {
   });
 });
 
-describe('fechasCubren', () => {
+describe('fechasCoinciden', () => {
   it('acepta fecha de inicio + días de reposo', () => {
-    expect(fechasCubren(['2026-09-10'], [3], '2026-09-10', '2026-09-12')).toBe(
-      true,
-    );
-    expect(fechasCubren(['2026-09-10'], [3], '2026-09-10', '2026-09-13')).toBe(
-      false,
-    );
+    expect(
+      fechasCoinciden(['2026-09-10'], [3], '2026-09-10', '2026-09-12'),
+    ).toBe(true);
+    expect(
+      fechasCoinciden(['2026-09-10'], [3], '2026-09-10', '2026-09-13'),
+    ).toBe(false);
   });
 
-  it('acepta un rango explícito "desde … hasta …"', () => {
+  it('acepta un rango explícito "desde … hasta …" solo si coincide exactamente', () => {
+    const fechas = ['2026-10-30', '2026-11-11'];
+    expect(fechasCoinciden(fechas, [], '2026-10-30', '2026-11-11')).toBe(true);
+    // El certificado dice hasta el 11: poner hasta el 9 (o desde después) no coincide.
+    expect(fechasCoinciden(fechas, [], '2026-10-30', '2026-11-09')).toBe(false);
+    expect(fechasCoinciden(fechas, [], '2026-11-02', '2026-11-11')).toBe(false);
+  });
+
+  it('acepta un día exacto', () => {
     expect(
-      fechasCubren(
-        ['2026-09-08', '2026-09-15'],
-        [],
-        '2026-09-10',
-        '2026-09-11',
-      ),
+      fechasCoinciden(['2026-09-10'], [], '2026-09-10', '2026-09-10'),
     ).toBe(true);
   });
 
   it('no usa fechas muy lejanas (p. ej. fecha de nacimiento) para armar rangos', () => {
     expect(
-      fechasCubren(
+      fechasCoinciden(
         ['2005-01-01', '2026-09-30'],
         [],
-        '2026-09-10',
-        '2026-09-10',
+        '2005-01-01',
+        '2026-09-30',
       ),
     ).toBe(false);
   });

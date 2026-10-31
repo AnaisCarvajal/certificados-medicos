@@ -50,7 +50,7 @@ export class JustificacionesService {
   private readonly logger = new Logger(JustificacionesService.name);
 
   /**
-   * Emite cada justificación que queda APROBADA (automáticamente o por la persona revisora).
+   * Emite cada justificación que la persona revisora deja APROBADA.
    * `NotificacionesService` se suscribe para avisar de inmediato si la licencia está en curso.
    * Se usa un Subject (patrón observador) para no crear una dependencia circular entre módulos.
    */
@@ -78,9 +78,9 @@ export class JustificacionesService {
     const notasInternas: string[] = [];
 
     // Un mismo PDF presentado por otro estudiante es una señal clara de certificado reutilizado.
-    // Los envíos RECHAZADOS no cuentan: si alguien se equivocó al escribir su RUT, fue rechazado y vuelve a
-    // enviar el mismo archivo con el RUT correcto, no se le debe bloquear. Un certificado que ya sirvió para
-    // aprobar a otro RUT sí se detecta.
+    // Los RECHAZADOS en revisión no cuentan (los rechazados automáticamente ni siquiera se guardan): si
+    // alguien se equivocó al escribir su RUT y vuelve a enviar el mismo archivo con el RUT correcto, no se
+    // le debe bloquear. Un certificado en revisión o que ya sirvió para aprobar a otro RUT sí se detecta.
     const repetidos = (
       await this.repositorio.buscarPorHashDocumento(sha256)
     ).filter((r) => r.alumno.rut !== datos.rut && r.estado !== 'RECHAZADA');
@@ -92,29 +92,36 @@ export class JustificacionesService {
 
     const { lectura, resultado } = await this.analizar(pdf, datos);
     const umbrales = this.config.verificacion;
-    let { estado, legible, observaciones } = decidirEstado(
-      lectura,
-      resultado,
-      umbrales,
-    );
-    if (repetidos.length && umbrales.revisionManual && estado !== 'RECHAZADA') {
-      estado = 'EN_REVISION';
-      observaciones = [MENSAJE_REVISION];
-    } else if (repetidos.length && !umbrales.revisionManual) {
-      estado = 'RECHAZADA';
+    const decision = decidirEstado(lectura, resultado, umbrales);
+    const { legible } = decision;
+    let { observaciones } = decision;
+    let rechazada = decision.estado === 'RECHAZADA';
+    if (repetidos.length && !umbrales.revisionManual) {
+      rechazada = true;
       // Sin revisión manual, decidirEstado nunca devuelve EN_REVISION: se suma este motivo a los que haya.
       observaciones = [...observaciones, MENSAJES_RECHAZO.documentoRepetido];
     }
+    if (rechazada) {
+      // Lo que no pasa la verificación automática no se guarda: se le dice al estudiante qué corregir.
+      this.logger.log(
+        `Envío rechazado sin guardar (${lectura.metodo}, confianza ${lectura.confianza})`,
+      );
+      return { estado: 'RECHAZADA', observaciones, creadaEn: ahora };
+    }
+    // Todo lo que pasa el filtro lo revisa una persona: el OCR confirma que estén los datos,
+    // pero no puede saber si el documento es auténtico.
+    const estado: Estado = 'EN_REVISION';
+    observaciones = [MENSAJE_REVISION];
     if (!legible) {
       notasInternas.push(
         `Lectura automática insuficiente (método ${lectura.metodo}, confianza ${lectura.confianza}).`,
       );
-    } else if (estado === 'EN_REVISION' && resultado.faltantes.length) {
+    } else if (resultado.faltantes.length) {
       notasInternas.push(
         `OCR con confianza ${lectura.confianza}: ${resultado.faltantes.join(' ')}`,
       );
     }
-    if (resultado.rutDistinto && estado !== 'RECHAZADA') {
+    if (resultado.rutDistinto) {
       // No se guarda el RUT encontrado: puede ser de otra persona (por ejemplo, el profesional).
       notasInternas.push(
         'El certificado trae un RUT distinto al ingresado por el estudiante (puede ser el del profesional): verificar a quién pertenece el certificado.',
@@ -147,14 +154,11 @@ export class JustificacionesService {
         criterios: resultado.criterios,
         fechasEncontradas: resultado.fechasEncontradas,
       },
-      // Solo se conserva el PDF si una persona debe revisarlo.
+      // El PDF se conserva solo hasta que la persona revisora decide (ver `revisar`).
       documento: {
         sha256,
         bytes: pdf.byteLength,
-        archivo:
-          estado === 'EN_REVISION'
-            ? await this.almacen.guardar(id, pdf)
-            : undefined,
+        archivo: await this.almacen.guardar(id, pdf),
       },
       observaciones,
       notasInternas,
@@ -169,9 +173,6 @@ export class JustificacionesService {
     this.logger.log(
       `Justificación ${id}: ${estado} (${lectura.metodo}, confianza ${lectura.confianza}, ${asignaturas.length} asignatura(s))`,
     );
-    if (estado === 'APROBADA') {
-      this.aprobadas.next(registro);
-    }
 
     return { id, estado, observaciones, creadaEn: ahora };
   }
@@ -222,12 +223,20 @@ export class JustificacionesService {
     return { eliminadas };
   }
 
-  /** Decisión de la persona revisora. Tras decidir, se elimina el PDF guardado. */
+  /**
+   * Decisión de la persona revisora. Tras decidir se elimina el PDF guardado (queda la trazabilidad:
+   * datos, hash, decisión, fecha y motivo). Solo se puede decidir una vez.
+   */
   async revisar(
     id: string,
     revision: Revision,
   ): Promise<RegistroJustificacion> {
     const registro = await this.obtener(id);
+    if (registro.estado !== 'EN_REVISION') {
+      throw new ConflictException({
+        message: 'Esta justificación ya fue revisada',
+      });
+    }
     const ahora = new Date().toISOString();
     if (registro.documento.archivo) {
       await this.almacen.eliminar(registro.documento.archivo);
@@ -242,9 +251,11 @@ export class JustificacionesService {
         decision: revision.decision,
         comentario: revision.comentario,
       },
-      observaciones: revision.comentario
-        ? [revision.comentario]
-        : registro.observaciones,
+      // Al rechazar, el motivo (obligatorio) es lo que se le informa al estudiante.
+      observaciones:
+        revision.decision === 'RECHAZADA' && revision.comentario
+          ? [revision.comentario]
+          : [],
       // El estado de aviso de cada asignatura se conserva: nunca se avisa dos veces lo mismo.
     };
     await this.repositorio.guardar(actualizado);

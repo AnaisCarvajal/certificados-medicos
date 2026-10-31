@@ -278,7 +278,41 @@
 }
 
 .fila--borrar {
-  margin-top: 16px;
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--divider);
+  font-size: 14px;
+}
+
+.enlace--rojo {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+/* ── Revisión: visor del PDF y decisión ─────────────────── */
+.revision {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 4px;
+  padding: 4px 16px 16px;
+  border-left: 4px solid var(--revision);
+  background: var(--surface);
+
+}
+
+/* Un <a> con aspecto de botón: abre el PDF en otra pestaña. */
+.boton--enlace {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  text-decoration: none;
+}
+
+.campo--area {
+  min-height: 88px;
+  padding: 10px 12px;
+  resize: vertical;
 }
 
 .vacio {

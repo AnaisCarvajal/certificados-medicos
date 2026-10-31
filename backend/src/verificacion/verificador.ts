@@ -177,10 +177,12 @@ export function extraerDiasReposo(textoOriginal: string): number[] {
 }
 
 /**
- * ¿Las fechas del certificado cubren la inasistencia [desde, hasta]?
- * Se aceptan: la fecha exacta, un rango "fecha + N días de reposo", o dos fechas cercanas (≤ 31 días) que lo encierran.
+ * ¿El certificado indica EXACTAMENTE la licencia [desde, hasta] que ingresó el estudiante?
+ * Debe coincidir: un día exacto, un rango "fecha + N días de reposo", o dos fechas cercanas (≤ 31 días)
+ * "desde … hasta …". No basta con que la cubra: si el certificado dice hasta el 11 y el estudiante pone
+ * hasta el 9, las fechas no coinciden y se le pide corregirlas.
  */
-export function fechasCubren(
+export function fechasCoinciden(
   fechas: string[],
   diasReposo: number[],
   desde: string,
@@ -197,7 +199,7 @@ export function fechasCubren(
       }
     }
   }
-  return intervalos.some(([inicio, fin]) => inicio <= desde && fin >= hasta);
+  return intervalos.some(([inicio, fin]) => inicio === desde && fin === hasta);
 }
 
 /**
@@ -243,7 +245,7 @@ export function verificarCertificado(
     nombreAlumno: nombreAparece(datos.nombreCompleto, palabrasTexto),
     rutAlumno: rutAparece(datos.rut, texto),
     profesional: nombreAparece(datos.nombreProfesional, palabrasTexto),
-    fechas: fechasCubren(
+    fechas: fechasCoinciden(
       fechasEncontradas,
       extraerDiasReposo(texto),
       datos.fechaDesde,
@@ -274,8 +276,8 @@ export function verificarCertificado(
   if (!criterios.fechas) {
     faltantes.push(
       fechasEncontradas.length
-        ? `Las fechas del certificado (${fechasEncontradas.map(formatearFecha).join(', ')}) no cubren tu inasistencia ${rango}.`
-        : `El certificado no indica fechas que cubran tu inasistencia ${rango}.`,
+        ? `Las fechas del certificado (${fechasEncontradas.map(formatearFecha).join(', ')}) no coinciden con la licencia que ingresaste (${rango}). Ingresa el primer y el último día tal como aparecen en el certificado.`
+        : `El certificado no indica las fechas de la licencia que ingresaste (${rango}).`,
     );
   }
   const rutDistinto = !criterios.rutAlumno && extraerRuts(texto).length > 0;
@@ -292,9 +294,9 @@ export interface UmbralesDecision {
   confianzaMinimaOcr: number;
   confianzaParaRechazar: number;
   /**
-   * true: los casos dudosos quedan EN_REVISION para que los vea una persona.
-   * false (hoy): no hay revisión manual; los casos dudosos se RECHAZAN diciendo por qué,
-   * y el estudiante puede corregir y volver a enviar.
+   * Qué hacer con los casos DUDOSOS (todos los que pasan el filtro ya van a revisión manual):
+   * true: también se aceptan y quedan EN_REVISION, con notas internas para quien revisa.
+   * false (hoy): se RECHAZAN diciendo por qué, y el estudiante puede corregir y volver a enviar.
    */
   revisionManual: boolean;
 }
@@ -313,8 +315,9 @@ export function esLegible(
   );
 }
 
+/** Lo que ve el estudiante cuando su certificado pasa la verificación automática: queda para revisión manual. */
 export const MENSAJE_REVISION =
-  'No pudimos validar tu certificado automáticamente. Quedó en revisión y una persona lo revisará.';
+  'Recibimos tu certificado y quedó en revisión. Una persona lo revisará y, si se aprueba, avisaremos a la coordinación de cada asignatura.';
 
 /** Motivos de rechazo cuando no hay revisión manual (`revisionManual: false`). Se le muestran al estudiante. */
 export const MENSAJES_RECHAZO = {
@@ -329,7 +332,10 @@ export const MENSAJES_RECHAZO = {
 } as const;
 
 /**
- * Regla de decisión (con `revisionManual: true`; si es false, cada EN_REVISION se vuelve RECHAZADA con su motivo):
+ * Veredicto de la verificación automática. APROBADA aquí significa "pasó el filtro": el servicio la guarda
+ * igual EN_REVISION, porque el OCR no distingue un certificado real de un texto escrito con los mismos datos.
+ *
+ * Regla (con `revisionManual: true`; si es false, cada EN_REVISION se vuelve RECHAZADA con su motivo):
  *  - ilegible (foto borrosa, escaneo malo)                     → EN_REVISION
  *  - legible y cumple todo, pero el certificado trae otro RUT  → EN_REVISION (¿certificado de otra persona?)
  *  - legible y cumple todos los criterios obligatorios          → APROBADA

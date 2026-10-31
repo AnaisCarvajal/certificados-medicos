@@ -105,7 +105,7 @@ export class AdminJustificacionesController {
     });
   }
 
-  /** PATCH /api/admin/justificaciones/:id/revision  { decision: "APROBADA" | "RECHAZADA", comentario? } */
+  /** PATCH /api/admin/justificaciones/:id/revision  { decision: "APROBADA" | "RECHAZADA", comentario } (obligatorio al rechazar) */
   @Patch(':id/revision')
   revisar(
     @Param('id', ParseUUIDPipe) id: string,
@@ -117,7 +117,8 @@ export class AdminJustificacionesController {
 
 /**
  * Panel de administración (pantalla /admin). Devuelve el RESUMEN sin datos sensibles
- * (`resumirJustificacion` en el contrato) y permite borrar. Requiere `x-admin-token`.
+ * (`resumirJustificacion` en el contrato), permite revisar y borrar. El PDF se ve con
+ * `GET /api/admin/justificaciones/:id/documento`. Requiere `x-admin-token`.
  */
 @Controller('admin/panel')
 @UseGuards(AdminGuard)
@@ -132,6 +133,17 @@ export class AdminPanelController {
   ): Promise<ResumenJustificacion[]> {
     return (await this.justificaciones.listar(estado)).map(
       resumirJustificacion,
+    );
+  }
+
+  /** PATCH /api/admin/panel/justificaciones/:id/revision  { decision, comentario } (motivo obligatorio al rechazar) */
+  @Patch('justificaciones/:id/revision')
+  async revisar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(RevisionSchema)) revision: Revision,
+  ): Promise<ResumenJustificacion> {
+    return resumirJustificacion(
+      await this.justificaciones.revisar(id, revision),
     );
   }
 

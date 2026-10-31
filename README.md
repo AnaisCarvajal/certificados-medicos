@@ -2,12 +2,20 @@
 
 # https://justificaciones-eic.onrender.com/
 
-Formulario (Angular) + API (Nest) que recibe certificados médicos, **los revisa automáticamente** y:
+Formulario (Angular) + API (Nest) que recibe certificados médicos. La verificación automática (lectura + OCR) es un
+**filtro**: confirma que estén los datos, pero no puede saber si el documento es auténtico. Por eso:
 
-- **APROBADA** → se guarda en la BD (sin diagnóstico) y se avisa a la coordinación de **cada asignatura** (ver [Cuándo se avisa](#cuándo-se-avisa-a-coordinación)).
-- **EN_REVISION** → solo si `REVISION_MANUAL=true`: una persona lo revisa. Pasa cuando la lectura no fue concluyente (foto borrosa, escaneo malo), cuando el mismo archivo ya lo presentó otro RUT, o cuando el certificado trae un RUT distinto al ingresado.
-  **Hoy está desactivado (`REVISION_MANUAL=false`)**: esos casos se **rechazan** y al estudiante se le dice por qué (por ejemplo "El certificado indica un RUT distinto al que ingresaste"), para que corrija y vuelva a enviar.
-- **RECHAZADA** → al estudiante se le dice qué le falta al certificado (nombre, profesional o fechas).
+- **No pasa el filtro** → se responde **RECHAZADA** diciéndole al estudiante qué falta (nombre, profesional, fechas,
+  RUT distinto, archivo ya usado por otro RUT…). **No se guarda nada**: corrige y vuelve a enviar.
+- **Pasa el filtro** → se guarda **EN_REVISION** junto con el PDF. Una persona lo revisa en [`/admin`](#panel-de-administración-admin)
+  viendo el certificado, y lo deja:
+  - **APROBADA** → se avisa a la coordinación de **cada asignatura** (ver [Cuándo se avisa](#cuándo-se-avisa-a-coordinación)).
+  - **RECHAZADA** → con un **motivo obligatorio**, que queda guardado.
+
+  Al decidir, **se borra el PDF**; quedan los datos, el hash, la decisión, la fecha y el motivo (trazabilidad).
+
+`REVISION_MANUAL` decide qué pasa con los casos **dudosos** (foto borrosa, OCR poco confiable, RUT distinto, archivo
+ya usado por otro RUT): `false` (hoy) los rechaza diciendo por qué; `true` también los deja en revisión, con alertas para quien revisa.
 
 ```
 medical_certificate/
@@ -75,7 +83,7 @@ Un solo aviso por asignatura, con el rango completo de la licencia. Un correo po
 | En curso (hoy está dentro del rango) | De inmediato |
 | Ya terminada | A las 08:00 siguientes, marcado como **aviso retroactivo** |
 
-Lo mismo aplica cuando la persona revisora aprueba una justificación que estaba EN_REVISION. Si falla el correo de un coordinador, solo sus asignaturas quedan pendientes para el siguiente envío.
+"Al aprobarse" es cuando la persona revisora la aprueba en `/admin`: nada se avisa mientras está EN_REVISION. Si falla el correo de un coordinador, solo sus asignaturas quedan pendientes para el siguiente envío.
 
 ### Datos personales (Ley 21.719)
 
@@ -94,14 +102,14 @@ Los datos de salud son datos sensibles. Por eso:
 3. Busca en el texto (tolerando tildes, mayúsculas y errores de OCR):
    - nombre del estudiante (al menos nombre + un apellido),
    - nombre del profesional que se ingresó,
-   - fechas que cubran la inasistencia (fecha exacta, "reposo por N días" o rango "desde/hasta"),
+   - fechas que **coincidan exactamente** con la licencia ingresada (día exacto, "reposo por N días" o rango "desde/hasta"; no basta con que la cubran),
    - que parezca un documento médico.
    El RUT del estudiante no es obligatorio (muchos certificados no lo traen). Pero si el certificado trae algún RUT
-   válido y **ninguno es el del estudiante**, no se aprueba solo: va a revisión (ese RUT puede ser el del profesional, por eso no se rechaza).
+   válido y **ninguno es el del estudiante**, es un caso dudoso (ese RUT puede ser el del profesional): ver `REVISION_MANUAL`.
    El RUT ajeno no se guarda.
-4. **Documento repetido:** se guarda el hash SHA-256 del archivo. Si el mismo archivo ya lo presentó **otro RUT**, va a revisión.
+4. **Documento repetido:** se guarda el hash SHA-256 del archivo. Si el mismo archivo ya lo presentó **otro RUT** (en revisión o aprobado), es un caso dudoso.
    Solo detecta archivos idénticos: una foto nueva o un PDF guardado de nuevo tienen otro hash (ahí protege la regla del nombre).
-5. Decide el estado (umbrales configurables en `.env`) y responde al estudiante.
+5. Si no pasa, responde RECHAZADA sin guardar; si pasa, lo guarda EN_REVISION para la revisión manual (umbrales configurables en `.env`).
 
 **Datos sensibles:** nunca se guarda el texto del certificado ni el diagnóstico. El PDF solo se conserva mientras la justificación está EN_REVISION y se borra cuando la persona revisora decide. Se guarda el hash SHA-256 del archivo para detectar el mismo certificado presentado por otro RUT.
 
@@ -114,13 +122,16 @@ El lector está detrás de una interfaz (`backend/src/verificacion/lector-docume
 En la misma URL del formulario, agregando `/admin` (por ejemplo `http://localhost:8080/admin` o `https://tu-app.onrender.com/admin`).
 Se entra con el `ADMIN_TOKEN` (en Docker local: `demo-local`; en Render: justificaciones-eic → Environment).
 
-- Lista con contadores por estado (que sirven de filtro) y búsqueda por nombre, RUT o folio.
-- Detalle de cada justificación: carrera, asignaturas, si ya se avisó a coordinación y lo que se le informó al estudiante.
+- Lista con contadores por estado (que sirven de filtro; abre en **En revisión**) y búsqueda por nombre, RUT o folio.
+- **Revisar:** en una justificación EN_REVISION se ve el PDF, las alertas de la verificación automática y los botones
+  **Aprobar** / **Rechazar** (pide el motivo). Al decidir se borra el PDF.
+- Detalle de cada justificación: carrera, asignaturas, si ya se avisó a coordinación, la decisión y el motivo del rechazo.
 - Borrar una justificación, o **todas** escribiendo `BORRAR TODO` (para dejar la base limpia antes de una demo).
 - Enviar ahora los avisos pendientes.
 
-**Sin datos sensibles:** el backend entrega un resumen armado por lista blanca (`resumirJustificacion` en `shared/src/admin.schema.ts`):
-no incluye correos, nombre del profesional (tampoco dentro de los motivos de rechazo), lectura del certificado, hash ni PDF.
+**Datos mínimos:** el backend entrega un resumen armado por lista blanca (`resumirJustificacion` en `shared/src/admin.schema.ts`):
+no incluye correos, nombre del profesional (tampoco dentro de motivos ni alertas), lectura del certificado ni hash.
+El PDF se pide aparte, solo al revisar.
 El token se guarda solo en la pestaña (`sessionStorage`) y lo agrega a las peticiones `/api/admin/...` un interceptor de Angular.
 
 ## Para la persona que revisa (API)
@@ -132,8 +143,9 @@ Requieren el header `x-admin-token: <ADMIN_TOKEN>`:
 | GET | `/api/admin/justificaciones?estado=EN_REVISION` | Pendientes de revisión |
 | GET | `/api/admin/justificaciones/:id` | Detalle (criterios cumplidos, notas internas) |
 | GET | `/api/admin/justificaciones/:id/documento` | Ver el PDF |
-| PATCH | `/api/admin/justificaciones/:id/revision` | `{ "decision": "APROBADA" \| "RECHAZADA", "comentario": "…" }` |
+| PATCH | `/api/admin/justificaciones/:id/revision` | `{ "decision": "APROBADA" \| "RECHAZADA", "comentario": "…" }` (motivo obligatorio al rechazar; solo una vez → si no, `409`) |
 | GET | `/api/admin/panel/justificaciones` | Resumen sin datos sensibles (lo usa `/admin`) |
+| PATCH | `/api/admin/panel/justificaciones/:id/revision` | Igual que la anterior, pero responde el resumen (lo usa `/admin`) |
 | DELETE | `/api/admin/panel/justificaciones/:id` | Borrar una justificación |
 | POST | `/api/admin/panel/borrar-todo` | `{ "confirmacion": "BORRAR TODO" }` borra todas |
 | POST | `/api/admin/notificaciones/enviar` | Enviar ahora los avisos pendientes de licencias que ya empezaron (sin esperar las 08:00) → `{ correos, asignaturas }` |

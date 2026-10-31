@@ -62,42 +62,8 @@
       <div class="card__accent" [attr.data-estado]="res.estado"></div>
       <div class="card__header card__header--success">
         <h1 class="card__title">Justificación Inasistencias II Sem. EIC</h1>
+        <!-- Al enviar solo hay dos resultados: EN_REVISION (se guardó) o RECHAZADA (no se guardó). -->
         @switch (res.estado) {
-          @case ('APROBADA') {
-            <p class="status status--APROBADA">
-              <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <circle cx="12" cy="12" r="9" />
-                <path d="M8 12.5l2.5 2.5L16 9.5" />
-              </svg>
-              Certificado validado
-            </p>
-            <p class="success-text">
-              Gracias, {{ form.controls.nombreCompleto.value }}. Tu justificación fue aprobada.
-              Avisaremos a la coordinación de cada asignatura que tu licencia cubre los días
-              completos.
-            </p>
-            @if (asignaturasEnviadas().length) {
-              <ul class="observaciones">
-                @for (asignatura of asignaturasEnviadas(); track asignatura.nrc) {
-                  <li>{{ etiquetaAsignatura(asignatura) }}</li>
-                }
-              </ul>
-            }
-            <p class="card__text">
-              Recuerda: mientras dure tu licencia no debes asistir a ninguna actividad académica
-              (clases, talleres ni evaluaciones).
-            </p>
-          }
           @case ('EN_REVISION') {
             <p class="status status--EN_REVISION">
               <svg
@@ -114,12 +80,22 @@
                 <circle cx="12" cy="12" r="9" />
                 <path d="M12 7v5l3 2" />
               </svg>
-              En revisión
+              Recibida · En revisión
             </p>
             @for (observacion of res.observaciones; track $index) {
               <p class="success-text">{{ observacion }}</p>
             }
-            <p class="card__text">No necesitas volver a enviarla.</p>
+            @if (asignaturasEnviadas().length) {
+              <ul class="observaciones">
+                @for (asignatura of asignaturasEnviadas(); track asignatura.nrc) {
+                  <li>{{ etiquetaAsignatura(asignatura) }}</li>
+                }
+              </ul>
+            }
+            <p class="card__text">
+              No necesitas volver a enviarla. Recuerda: mientras dure tu licencia no debes asistir a
+              ninguna actividad académica (clases, talleres ni evaluaciones).
+            </p>
           }
           @case ('RECHAZADA') {
             <p class="status status--RECHAZADA">
@@ -145,14 +121,16 @@
               }
             </ul>
             <p class="card__text">
-              Verifica que el certificado sea el correcto y que los datos del formulario coincidan
-              con él.
+              Tu justificación no quedó registrada. Verifica que el certificado sea el correcto y
+              que los datos del formulario coincidan con él.
             </p>
           }
         }
-        <p class="folio">
-          Folio: <span>{{ res.id }}</span>
-        </p>
+        @if (res.id) {
+          <p class="folio">
+            Folio: <span>{{ res.id }}</span>
+          </p>
+        }
         <div class="result-actions">
           @if (res.estado === 'RECHAZADA') {
             <button type="button" class="button-primary" (click)="corregir()">
@@ -188,8 +166,9 @@
             lamentablemente, las solicitudes serán rechazadas.
           </p>
           <p class="card__text">
-            El certificado se revisa automáticamente: debe indicar <strong>tu nombre</strong>, el
-            <strong>nombre del profesional</strong> y las <strong>fechas</strong> que ingreses aquí.
+            El certificado se revisa automáticamente y luego lo revisa una persona: debe indicar
+            <strong>tu nombre</strong>, el <strong>nombre del profesional</strong> y las
+            <strong>fechas</strong> que ingreses aquí.
           </p>
           <p class="card__text">
             Puedes justificar <strong>varias asignaturas en un mismo envío</strong>. La licencia

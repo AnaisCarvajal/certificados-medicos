@@ -13,7 +13,10 @@ import {
   MENSAJES,
   ResultadoJustificacionSchema,
 } from '../src/contrato';
-import { MENSAJES_RECHAZO } from '../src/verificacion/verificador';
+import {
+  MENSAJES_RECHAZO,
+  MENSAJE_REVISION,
+} from '../src/verificacion/verificador';
 import { crearPdfTexto } from './pdf-de-prueba';
 
 const CERTIFICADO = crearPdfTexto([
@@ -87,9 +90,33 @@ describe('Justificaciones (e2e)', () => {
     expect(JSON.stringify(body)).not.toContain('@');
   });
 
-  it('aprueba varias asignaturas con un certificado y no permite duplicar días que se cruzan', async () => {
+  const panel = (
+    metodo: 'get' | 'post' | 'patch' | 'delete',
+    ruta: string,
+    token = 'token-de-prueba',
+  ) =>
+    request(app.getHttpServer())
+      [metodo](`/api/admin/panel${ruta}`)
+      .set('x-admin-token', token);
+
+  const documento = (id: string) =>
+    request(app.getHttpServer())
+      .get(`/api/admin/justificaciones/${id}/documento`)
+      .set('x-admin-token', 'token-de-prueba');
+
+  /** Folios de lo que pasó la verificación automática (quedan EN_REVISION). */
+  const folios: Record<'varias' | 'corregida', string> = {
+    varias: '',
+    corregida: '',
+  };
+
+  it('deja en revisión varias asignaturas con un certificado y no permite duplicar días que se cruzan', async () => {
     const { body } = await enviar(CAMPOS, CERTIFICADO).expect(201);
-    expect(ResultadoJustificacionSchema.parse(body).estado).toBe('APROBADA');
+    const resultado = ResultadoJustificacionSchema.parse(body);
+    expect(resultado.estado).toBe('EN_REVISION');
+    expect(resultado.observaciones).toEqual([MENSAJE_REVISION]);
+    folios.varias = resultado.id!;
+    // Mientras está en revisión, ya bloquea un segundo envío para los mismos días.
     await enviar(CAMPOS, CERTIFICADO).expect(409);
     // Una de las asignaturas ya estaba justificada el 11: también es duplicado.
     const cruce = await enviar(
@@ -99,13 +126,17 @@ describe('Justificaciones (e2e)', () => {
     expect(cruce.body.message).toContain('Enfermería Médico-Quirúrgica');
   });
 
-  it('acepta una sola asignatura y rechaza indicando qué falta', async () => {
+  it('rechaza indicando qué falta y no guarda el envío', async () => {
+    const { body: antes } = await panel('get', '/justificaciones').expect(200);
     const { body } = await enviar(
       { ...CAMPOS, nrcs: '43401', nombreProfesional: 'Pedro Castillo' },
       CERTIFICADO,
     ).expect(201);
     expect(body.estado).toBe('RECHAZADA');
+    expect(body.id).toBeUndefined();
     expect(body.observaciones[0]).toContain('Pedro Castillo');
+    const { body: despues } = await panel('get', '/justificaciones');
+    expect(despues).toHaveLength(antes.length);
   });
 
   it('sin revisión manual: rechaza diciendo por qué si el certificado trae otro RUT o ya lo usó otro RUT', async () => {
@@ -131,9 +162,10 @@ describe('Justificaciones (e2e)', () => {
       { ...CAMPOS, nrcs: ['41210'] },
       otroCertificado,
     ).expect(201);
-    expect(corregido.body.estado).toBe('APROBADA');
+    expect(corregido.body.estado).toBe('EN_REVISION');
+    folios.corregida = corregido.body.id;
 
-    // El primer certificado ya lo presentó el RUT 12.345.678-5.
+    // El primer certificado ya lo presentó el RUT 12.345.678-5 (y sigue en revisión).
     const repetido = await enviar(
       { ...CAMPOS, rut: '11.111.111-1', nrcs: ['41211'] },
       CERTIFICADO,
@@ -178,38 +210,83 @@ describe('Justificaciones (e2e)', () => {
     });
   });
 
-  it('protege las rutas de revisión y avisa a cada coordinación una vez', async () => {
-    await request(app.getHttpServer())
-      .get('/api/admin/justificaciones')
-      .expect(403);
-    const { body } = await request(app.getHttpServer())
+  const avisar = () =>
+    request(app.getHttpServer())
       .post('/api/admin/notificaciones/enviar')
       .set('x-admin-token', 'token-de-prueba')
       .expect(200);
-    // Aprobadas: una con 2 asignaturas (2 coordinadores) y la corregida con 1; las rechazadas no se avisan.
-    expect(body).toEqual({ correos: 3, asignaturas: 3 });
+
+  it('protege las rutas de revisión y no avisa nada mientras esté en revisión', async () => {
+    await request(app.getHttpServer())
+      .get('/api/admin/justificaciones')
+      .expect(403);
+    await documento(folios.varias).set('x-admin-token', 'otro').expect(403);
+    expect((await avisar()).body).toEqual({ correos: 0, asignaturas: 0 });
+  });
+
+  it('muestra el PDF en revisión; al decidir lo borra y conserva la trazabilidad', async () => {
+    const pdf = await documento(folios.varias).expect(200);
+    expect(pdf.headers['content-type']).toContain('application/pdf');
+
+    // Rechazar exige el motivo.
+    const sinMotivo = await panel(
+      'patch',
+      `/justificaciones/${folios.corregida}/revision`,
+    )
+      .send({ decision: 'RECHAZADA', comentario: '  ' })
+      .expect(400);
+    expect(sinMotivo.body.errores).toEqual({
+      comentario: 'Escribe el motivo del rechazo',
+    });
+
+    const aprobada = await panel(
+      'patch',
+      `/justificaciones/${folios.varias}/revision`,
+    )
+      .send({ decision: 'APROBADA' })
+      .expect(200);
+    expect(aprobada.body).toMatchObject({
+      estado: 'APROBADA',
+      documentoDisponible: false,
+      revision: { decision: 'APROBADA' },
+    });
+    await documento(folios.varias).expect(404);
+    // Solo se decide una vez.
+    await panel('patch', `/justificaciones/${folios.varias}/revision`)
+      .send({ decision: 'RECHAZADA', comentario: 'otra cosa' })
+      .expect(409);
+
+    const motivo = 'El certificado parece editado: el timbre no corresponde.';
+    const rechazada = await panel(
+      'patch',
+      `/justificaciones/${folios.corregida}/revision`,
+    )
+      .send({ decision: 'RECHAZADA', comentario: motivo })
+      .expect(200);
+    expect(rechazada.body).toMatchObject({
+      estado: 'RECHAZADA',
+      documentoDisponible: false,
+      observaciones: [motivo],
+      revision: { decision: 'RECHAZADA', comentario: motivo },
+    });
+    await documento(folios.corregida).expect(404);
+  });
+
+  it('avisa a cada coordinación una vez, solo lo aprobado por la persona revisora', async () => {
+    const { body } = await avisar();
+    // La aprobada tiene 2 asignaturas (2 coordinadores); la rechazada en revisión no se avisa.
+    expect(body).toEqual({ correos: 2, asignaturas: 2 });
     const correos = await readdir(join(carpeta, 'outbox'));
-    expect(correos).toHaveLength(3);
+    expect(correos).toHaveLength(2);
     expect(correos.join(' ')).toContain('coordinacion.fundamentos@example.com');
     expect(correos.join(' ')).toContain(
       'coordinacion.medquirurgica@example.com',
     );
-    const { body: otraVez } = await request(app.getHttpServer())
-      .post('/api/admin/notificaciones/enviar')
-      .set('x-admin-token', 'token-de-prueba')
-      .expect(200);
-    expect(otraVez).toEqual({ correos: 0, asignaturas: 0 });
+    expect((await avisar()).body).toEqual({ correos: 0, asignaturas: 0 });
   });
 
   describe('panel de administración', () => {
-    const admin = (
-      metodo: 'get' | 'post' | 'delete',
-      ruta: string,
-      token = 'token-de-prueba',
-    ) =>
-      request(app.getHttpServer())
-        [metodo](`/api/admin/panel${ruta}`)
-        .set('x-admin-token', token);
+    const admin = panel;
 
     it('exige el token', async () => {
       await admin('get', '/justificaciones', 'otro-token').expect(403);
@@ -221,11 +298,8 @@ describe('Justificaciones (e2e)', () => {
       expect(lista.length).toBeGreaterThan(0);
       const texto = JSON.stringify(body);
       expect(texto).not.toContain('@'); // ni correo del estudiante ni de coordinación
-      expect(texto).not.toContain('Juan Soto'); // ni el profesional...
-      expect(texto).not.toContain('Pedro Castillo'); // ...ni siquiera dentro de un motivo de rechazo
-      expect(texto).toContain('nombre oculto');
+      expect(texto).not.toContain('Juan Soto'); // ni el profesional
       expect(texto).not.toContain('sha256');
-      expect(texto).not.toContain('notasInternas');
       expect(texto).not.toContain('verificacion');
       const aprobada = lista.find((r) => r.estado === 'APROBADA')!;
       expect(aprobada.asignaturas[0]).toMatchObject({ avisada: true });

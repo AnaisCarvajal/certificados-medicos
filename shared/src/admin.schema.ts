@@ -8,10 +8,9 @@ import { EstadoSchema, type RegistroJustificacion } from './resultado.schema';
  * Queda fuera a propósito (minimización de datos, Ley 21.719):
  *  - el nombre del profesional (puede revelar la especialidad y, con ella, algo de salud),
  *  - el correo del estudiante y los correos de coordinación,
- *  - la lectura del certificado (fechas encontradas, criterios, método de lectura) y su hash,
- *  - el PDF (además, solo existe mientras está EN_REVISION),
- *  - las notas internas de la revisión automática.
- * El diagnóstico nunca se guarda, así que no puede aparecer en ningún lado.
+ *  - la lectura del certificado (fechas encontradas, criterios, método de lectura) y su hash.
+ * El PDF no viaja en el resumen: se pide aparte (`GET /api/admin/justificaciones/:id/documento`) y solo
+ * existe mientras está EN_REVISION. El diagnóstico nunca se guarda, así que no puede aparecer en ningún lado.
  */
 export const ResumenJustificacionSchema = z.object({
   id: z.string(),
@@ -32,6 +31,17 @@ export const ResumenJustificacionSchema = z.object({
   fechaHasta: z.string().optional(),
   /** Lo que se le dijo al estudiante (motivos de rechazo), sin el nombre del profesional. */
   observaciones: z.array(z.string()),
+  /** Alertas de la verificación automática para quien revisa (p. ej. "RUT distinto"), sin el nombre del profesional. */
+  notasInternas: z.array(z.string()),
+  /** ¿Se puede ver el PDF? Solo mientras está EN_REVISION. */
+  documentoDisponible: z.boolean(),
+  revision: z
+    .object({
+      revisadaEn: z.string(),
+      decision: z.enum(['APROBADA', 'RECHAZADA']),
+      comentario: z.string().optional(),
+    })
+    .optional(),
 });
 export type ResumenJustificacion = z.infer<typeof ResumenJustificacionSchema>;
 
@@ -42,6 +52,9 @@ export const ListaResumenSchema = z.array(ResumenJustificacionSchema);
  * NO aparece en el panel a menos que se agregue aquí a propósito.
  */
 export function resumirJustificacion(registro: RegistroJustificacion): ResumenJustificacion {
+  // Los motivos de rechazo pueden citar al profesional ("...que ingresaste (Juan Soto)"): se oculta.
+  const ocultarProfesional = (texto: string) =>
+    texto.replaceAll(registro.nombreProfesional, 'nombre oculto');
   return {
     id: registro.id,
     creadaEn: registro.creadaEn,
@@ -56,10 +69,14 @@ export function resumirJustificacion(registro: RegistroJustificacion): ResumenJu
     })),
     fechaDesde: registro.fechaDesde,
     fechaHasta: registro.fechaHasta,
-    // Los motivos de rechazo pueden citar al profesional ("...que ingresaste (Juan Soto)"): se oculta.
-    observaciones: registro.observaciones.map((texto) =>
-      texto.replaceAll(registro.nombreProfesional, 'nombre oculto'),
-    ),
+    observaciones: registro.observaciones.map(ocultarProfesional),
+    notasInternas: registro.notasInternas.map(ocultarProfesional),
+    documentoDisponible: !!registro.documento.archivo,
+    revision: registro.revision && {
+      revisadaEn: registro.revision.revisadaEn,
+      decision: registro.revision.decision,
+      comentario: registro.revision.comentario,
+    },
   };
 }
 

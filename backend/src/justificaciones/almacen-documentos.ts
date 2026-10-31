@@ -2,7 +2,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 /**
- * Dónde se guardan los PDF que quedan EN_REVISION (los demás no se guardan: contienen datos de salud).
+ * Dónde se guardan los PDF mientras están EN_REVISION. Se borran al aprobar o rechazar: contienen datos de salud.
  * Hoy en una carpeta local; para la nube (S3, Azure Blob, GCS) se crea otra implementación.
  */
 export abstract class AlmacenDocumentos {

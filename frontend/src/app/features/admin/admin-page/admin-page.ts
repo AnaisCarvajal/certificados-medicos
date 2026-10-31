@@ -11,7 +11,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   CONFIRMACION_BORRAR_TODO,
   type Estado,
+  MAX_MOTIVO_RECHAZO,
   type ResumenJustificacion,
+  type Revision,
   formatearFecha,
   formatearRut,
   limpiarRut,
@@ -49,11 +51,24 @@ export class AdminPage {
   /** Resultado de la última acción (se anuncia a lectores de pantalla). */
   protected readonly aviso = signal<string | null>(null);
 
-  protected readonly filtro = signal<Filtro>('TODAS');
+  /** Se abre en "En revisión": es lo que hay que atender. */
+  protected readonly filtro = signal<Filtro>('EN_REVISION');
   protected readonly busqueda = signal('');
   protected readonly abierta = signal<string | null>(null);
   protected readonly confirmandoBorrar = signal<string | null>(null);
   protected readonly textoBorrarTodo = signal('');
+
+  /** PDF de la justificación abierta (URL `blob:` local; se libera al cerrar). */
+  private urlPdf: string | null = null;
+  protected readonly pdf = signal<string | null>(null);
+  protected readonly cargandoPdf = signal(false);
+  protected readonly errorPdf = signal<string | null>(null);
+  /** Revisión en curso de la justificación abierta. */
+  protected readonly rechazando = signal(false);
+  protected readonly motivo = signal('');
+  protected readonly errorMotivo = signal<string | null>(null);
+  protected readonly guardandoRevision = signal(false);
+  protected readonly maxMotivo = MAX_MOTIVO_RECHAZO;
 
   /** computed(): se recalcula solo cuando cambian los registros, el filtro o la búsqueda. */
   protected readonly visibles = computed(() => {
@@ -95,6 +110,7 @@ export class AdminPage {
     if (this.sesion.token()) {
       this.cargar();
     }
+    this.destroyRef.onDestroy(() => this.liberarPdf());
   }
 
   protected entrar(token: string): void {
@@ -107,6 +123,7 @@ export class AdminPage {
 
   protected salir(): void {
     this.sesion.salir();
+    this.cerrarDetalle();
     this.registros.set([]);
     this.aviso.set(null);
     this.error.set(null);
@@ -127,9 +144,35 @@ export class AdminPage {
       });
   }
 
-  protected alternar(id: string): void {
-    this.abierta.update((actual) => (actual === id ? null : id));
-    this.confirmandoBorrar.set(null);
+  protected alternar(registro: ResumenJustificacion): void {
+    const abrir = this.abierta() !== registro.id;
+    this.cerrarDetalle();
+    if (!abrir) {
+      return;
+    }
+    this.abierta.set(registro.id);
+    if (registro.documentoDisponible) {
+      this.cargarPdf(registro.id);
+    }
+  }
+
+  protected aprobar(registro: ResumenJustificacion): void {
+    this.enviarRevision(registro, { decision: 'APROBADA' });
+  }
+
+  protected rechazar(registro: ResumenJustificacion): void {
+    const comentario = this.motivo().trim();
+    if (!comentario) {
+      this.errorMotivo.set('Escribe el motivo del rechazo.');
+      return;
+    }
+    this.enviarRevision(registro, { decision: 'RECHAZADA', comentario });
+  }
+
+  protected cancelarRechazo(): void {
+    this.rechazando.set(false);
+    this.motivo.set('');
+    this.errorMotivo.set(null);
   }
 
   protected borrar(registro: ResumenJustificacion): void {
@@ -139,7 +182,7 @@ export class AdminPage {
       .subscribe({
         next: () => {
           this.registros.update((lista) => lista.filter((r) => r.id !== registro.id));
-          this.confirmandoBorrar.set(null);
+          this.cerrarDetalle();
           this.aviso.set(`Se borró la justificación de ${registro.alumno.nombreCompleto}.`);
         },
         error: (error: unknown) => this.manejarError(error),
@@ -155,6 +198,7 @@ export class AdminPage {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: ({ eliminadas }) => {
+          this.cerrarDetalle();
           this.registros.set([]);
           this.textoBorrarTodo.set('');
           this.aviso.set(`Se borraron ${eliminadas} justificaciones. La base quedó vacía.`);
@@ -200,11 +244,88 @@ export class AdminPage {
     return registro.asignaturas.filter((a) => a.avisada).length;
   }
 
+  private enviarRevision(registro: ResumenJustificacion, revision: Revision): void {
+    this.guardandoRevision.set(true);
+    this.error.set(null);
+    this.admin
+      .revisar(registro.id, revision)
+      .pipe(
+        finalize(() => this.guardandoRevision.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (actualizado) => {
+          this.registros.update((lista) =>
+            lista.map((r) => (r.id === actualizado.id ? actualizado : r)),
+          );
+          this.cerrarDetalle();
+          this.aviso.set(
+            revision.decision === 'APROBADA'
+              ? `Se aprobó la justificación de ${registro.alumno.nombreCompleto}. Se avisará a coordinación según las fechas de la licencia.`
+              : `Se rechazó la justificación de ${registro.alumno.nombreCompleto}. El motivo quedó guardado.`,
+          );
+        },
+        error: (error: unknown) => this.manejarError(error),
+      });
+  }
+
+  private cargarPdf(id: string): void {
+    this.cargandoPdf.set(true);
+    this.admin
+      .documento(id)
+      .pipe(
+        finalize(() => this.cargandoPdf.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (blob) => {
+          if (this.abierta() !== id) {
+            return; // se cerró (o se abrió otra) mientras cargaba
+          }
+          this.liberarPdf();
+          // Se prepara al abrir el detalle para que "Ver certificado" sea un enlace normal
+          // (abrir una pestaña después de esperar la descarga lo bloquean los navegadores).
+          this.urlPdf = URL.createObjectURL(blob);
+          this.pdf.set(this.urlPdf);
+        },
+        error: (error: unknown) => {
+          if (error instanceof HttpErrorResponse && error.status === 403) {
+            this.manejarError(error);
+            return;
+          }
+          this.errorPdf.set('No pudimos cargar el certificado. Prueba con "Actualizar".');
+        },
+      });
+  }
+
+  private cerrarDetalle(): void {
+    this.abierta.set(null);
+    this.confirmandoBorrar.set(null);
+    this.cancelarRechazo();
+    this.errorPdf.set(null);
+    this.liberarPdf();
+  }
+
+  private liberarPdf(): void {
+    if (this.urlPdf) {
+      URL.revokeObjectURL(this.urlPdf);
+      this.urlPdf = null;
+    }
+    this.pdf.set(null);
+  }
+
   private manejarError(error: unknown): void {
     if (error instanceof HttpErrorResponse && error.status === 403) {
       this.sesion.salir();
+      this.cerrarDetalle();
       this.registros.set([]);
       this.error.set('Token inválido o vencido. Vuelve a ingresarlo.');
+      return;
+    }
+    if (error instanceof HttpErrorResponse && error.status === 409) {
+      this.cerrarDetalle();
+      this.error.set('Esta justificación ya había sido revisada. Se actualizó la lista.');
+      this.cargar();
       return;
     }
     this.error.set('No pudimos completar la acción. Revisa tu conexión e inténtalo de nuevo.');

@@ -5,6 +5,8 @@ import {
   type Estado,
   ListaResumenSchema,
   type ResumenJustificacion,
+  ResumenJustificacionSchema,
+  type Revision,
 } from '@shared';
 import { Observable, map } from 'rxjs';
 import { API_URL } from '../../core/api-url';
@@ -21,6 +23,19 @@ export class AdminService {
         params: estado ? { estado } : {},
       })
       .pipe(map((respuesta) => ListaResumenSchema.parse(respuesta)));
+  }
+
+  /** PDF en revisión. Se pide como Blob porque un <iframe src> no puede enviar el header del token. */
+  documento(id: string): Observable<Blob> {
+    return this.http.get(`${this.apiUrl}/admin/justificaciones/${id}/documento`, {
+      responseType: 'blob',
+    });
+  }
+
+  revisar(id: string, revision: Revision): Observable<ResumenJustificacion> {
+    return this.http
+      .patch<unknown>(`${this.apiUrl}/admin/panel/justificaciones/${id}/revision`, revision)
+      .pipe(map((respuesta) => ResumenJustificacionSchema.parse(respuesta)));
   }
 
   eliminar(id: string): Observable<void> {

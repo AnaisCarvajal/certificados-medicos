@@ -44,8 +44,8 @@ export interface Configuracion {
     /** Máximo de páginas a pasar por OCR. */
     maxPaginasOcr: number;
     /**
-     * Si es true, los casos dudosos quedan EN_REVISION para una persona. Si es false (por defecto, mientras
-     * no exista la pantalla de revisión), se rechazan diciéndole al estudiante por qué.
+     * Todo lo que pasa la verificación automática queda EN_REVISION. Esto decide los casos DUDOSOS:
+     * true → también quedan EN_REVISION; false (por defecto) → se rechazan diciéndole al estudiante por qué.
      */
     revisionManual: boolean;
   };

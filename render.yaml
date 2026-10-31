@@ -10,7 +10,7 @@ services:
     envVars:
       - key: DB_DRIVER
         value: postgres
-      # false: sin revisión manual, lo dudoso se rechaza diciendo por qué. Cambiar a "true" cuando exista la pantalla de revisión.
+      # Todo lo que pasa la verificación automática se revisa en /admin. false: lo DUDOSO se rechaza diciendo por qué; true: también va a revisión.
       - key: REVISION_MANUAL
         value: "false"
       - key: DATABASE_URL

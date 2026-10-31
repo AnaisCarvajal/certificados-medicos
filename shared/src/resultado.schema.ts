@@ -9,9 +9,12 @@ export const EstadoSchema = z.enum(ESTADOS, {
 });
 export type Estado = z.infer<typeof EstadoSchema>;
 
-/** Respuesta de `POST /api/justificaciones` al estudiante. */
+/**
+ * Respuesta de `POST /api/justificaciones` al estudiante: EN_REVISION (se guardó y una persona la revisará)
+ * o RECHAZADA (no pasó la verificación automática; NO se guarda, por eso no trae folio).
+ */
 export const ResultadoJustificacionSchema = z.object({
-  id: z.string(),
+  id: z.string().optional(),
   estado: EstadoSchema,
   /** Mensajes para el estudiante (p. ej. qué le falta al certificado). Nunca incluyen el diagnóstico. */
   observaciones: z.array(z.string()),
@@ -104,9 +107,20 @@ export const RegistroJustificacionSchema = z.object({
 });
 export type RegistroJustificacion = z.infer<typeof RegistroJustificacionSchema>;
 
-/** Body de `PATCH /api/admin/justificaciones/:id/revision`. */
-export const RevisionSchema = z.object({
-  decision: z.enum(['APROBADA', 'RECHAZADA']),
-  comentario: z.string().trim().max(500).optional(),
-});
+export const MAX_MOTIVO_RECHAZO = 500;
+
+/** Body de `PATCH /api/admin/justificaciones/:id/revision`. Al rechazar, el motivo es obligatorio. */
+export const RevisionSchema = z
+  .object({
+    decision: z.enum(['APROBADA', 'RECHAZADA']),
+    comentario: z
+      .string()
+      .trim()
+      .max(MAX_MOTIVO_RECHAZO, `Máximo ${MAX_MOTIVO_RECHAZO} caracteres`)
+      .optional(),
+  })
+  .refine((revision) => revision.decision === 'APROBADA' || !!revision.comentario, {
+    path: ['comentario'],
+    error: 'Escribe el motivo del rechazo',
+  });
 export type Revision = z.infer<typeof RevisionSchema>;
