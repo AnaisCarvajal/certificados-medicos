@@ -4,7 +4,6 @@
  */
 export * from './admin.schema';
 export * from './asignatura.schema';
-export * from './catalogos/carreras';
 export * from './catalogos/motivos';
 export * from './documento';
 export * from './fechas';

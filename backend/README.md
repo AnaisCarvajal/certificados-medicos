@@ -43,7 +43,8 @@ src/
 │   └── texto.ts                ← normalización y comparación tolerante a OCR
 └── notificaciones/             ← cron 08:00 + aviso inmediato si la licencia está en curso (carpeta local o SMTP)
 data/
-├── asignaturas.json            ← lista inicial: se copia a la BD la primera vez (luego se edita en /admin)
+├── asignaturas.json            ← lista inicial de asignaturas y coordinadores: se copia a la BD la primera vez
+├── carreras.json               ← lista inicial de carreras: se copia a la BD la primera vez
 ├── db.json                     ← BD momentánea (se crea sola, no se versiona)
 └── outbox/                     ← correos de prueba en local
 ```

@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { NonNullableFormBuilder } from '@angular/forms';
-import { CODIGOS_CARRERA, JustificacionSchema, MENSAJES, MENSAJES_DOCUMENTO } from '@shared';
+import { JustificacionSchema, MENSAJES, MENSAJES_DOCUMENTO } from '@shared';
 import { createJustificacionForm } from './justificacion.form';
 
 function buildForm() {
@@ -56,10 +56,13 @@ describe('createJustificacionForm', () => {
     expect(nrcs.errors).toEqual({ schema: MENSAJES.asignaturas });
   });
 
-  it('solo acepta carreras de la lista', () => {
+  it('exige elegir una carrera (que exista en la BD lo valida el backend)', () => {
     const form = buildForm();
-    form.controls.carrera.setValue('MEDICINA');
+    form.controls.carrera.setValue('');
     expect(form.controls.carrera.errors).toEqual({ schema: MENSAJES.carrera });
+    // Las opciones salen de GET /api/carreras: el formulario no tiene una lista fija para comparar.
+    form.controls.carrera.setValue('ENF');
+    expect(form.controls.carrera.errors).toBeNull();
   });
 
   it('rechaza una fecha hasta anterior a la fecha desde', () => {
@@ -87,7 +90,7 @@ describe('createJustificacionForm', () => {
       nombreCompleto: '  Anaís   Rodríguez ',
       rut: '12.345.678-5',
       correo: 'Anais.Rodriguez@alumnos.ucn.cl',
-      carrera: CODIGOS_CARRERA[0],
+      carrera: 'ENF',
       nombreProfesional: 'Juan Soto',
       fechaDesde: '2026-09-10',
       declaracionVeraz: true,

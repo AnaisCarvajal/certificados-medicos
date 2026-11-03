@@ -25,6 +25,14 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'coordinadores',
+        title: 'Coordinadores · Administración',
+        loadComponent: () =>
+          import('./features/admin/admin-coordinadores/admin-coordinadores').then(
+            (m) => m.AdminCoordinadores,
+          ),
+      },
+      {
         path: 'asignaturas',
         title: 'Asignaturas · Administración',
         loadComponent: () =>

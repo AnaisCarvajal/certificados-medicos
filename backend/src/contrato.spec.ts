@@ -1,12 +1,10 @@
 import {
-  CODIGOS_CARRERA,
   JustificacionSchema,
   MENSAJES,
   erroresPorCampo,
   esCorreoInstitucional,
   etapaLicencia,
   formatearRut,
-  nombreCarrera,
   normalizarRut,
   rangosSeTraslapan,
   tieneFirmaPdf,
@@ -16,8 +14,8 @@ const VALIDO = {
   nombreCompleto: '  Anaís   Rodríguez ',
   rut: '12.345.678-5',
   correo: ' Anais.Rodriguez@Alumnos.UCN.cl ',
-  // Se toma del catálogo para que el test no se rompa cuando cambie la lista de carreras.
-  carrera: CODIGOS_CARRERA[0],
+  // Las carreras viven en la BD: el contrato solo exige un código (que exista lo valida el backend).
+  carrera: 'ENF',
   nrcs: ['21345', '21346'],
   nombreProfesional: 'Dra. María Fernández',
   fechaDesde: '2026-09-10',
@@ -92,11 +90,6 @@ describe('contrato compartido', () => {
       declaracionVeraz: MENSAJES.declaracion,
       consentimientoDatos: MENSAJES.consentimiento,
     });
-  });
-
-  it('muestra el nombre de la carrera a partir del código', () => {
-    expect(nombreCarrera('ENF')).toBe('Enfermería');
-    expect(nombreCarrera('XYZ')).toBe('XYZ');
   });
 
   it('reconoce la firma de un PDF', () => {

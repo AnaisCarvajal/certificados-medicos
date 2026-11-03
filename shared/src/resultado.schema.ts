@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { AsignaturaCatalogoSchema } from './asignatura.schema';
-import { CODIGOS_CARRERA } from './catalogos/carreras';
 import { MOTIVOS } from './catalogos/motivos';
 
 export const ESTADOS = ['APROBADA', 'EN_REVISION', 'RECHAZADA'] as const;
@@ -76,7 +75,8 @@ export const RegistroJustificacionSchema = z.object({
   estado: EstadoSchema,
   motivo: z.enum(MOTIVOS),
   alumno: z.object({ nombreCompleto: z.string(), rut: z.string(), correo: z.string() }),
-  carrera: z.enum(CODIGOS_CARRERA),
+  /** Código de la carrera (tabla `carreras`). */
+  carrera: z.string(),
   /** Una justificación (un folio, un certificado, una revisión) puede cubrir varias asignaturas. */
   asignaturas: z.array(AsignaturaJustificadaSchema).min(1),
   fechaDesde: z.string(),

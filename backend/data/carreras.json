@@ -1,0 +1,5 @@
+[
+  { "codigo": "ENF", "nombre": "Enfermería" },
+  { "codigo": "KIN", "nombre": "Kinesiología" },
+  { "codigo": "NUT", "nombre": "Nutrición" }
+]

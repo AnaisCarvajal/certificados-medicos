@@ -29,8 +29,10 @@ export interface Configuracion {
      * "api": API institucional externa (solo lectura).
      */
     fuente: 'bd' | 'api';
-    /** Lista inicial (versionada) con que se llena el catálogo la primera vez. */
+    /** Lista inicial (versionada) de asignaturas con que se llena el catálogo la primera vez. */
     archivo: string;
+    /** Lista inicial (versionada) de carreras. */
+    archivoCarreras: string;
     /** Con DB_DRIVER=json: archivo donde se guardan las asignaturas editadas. */
     archivoBd: string;
     apiUrl?: string;
@@ -123,6 +125,7 @@ export function cargarConfiguracion(): Configuracion {
       // Cualquier otro valor (incluido el antiguo "archivo") usa el catálogo editable.
       fuente: texto('ASIGNATURAS_FUENTE') === 'api' ? 'api' : 'bd',
       archivo: texto('ASIGNATURAS_FILE') ?? 'data/asignaturas.json',
+      archivoCarreras: texto('CARRERAS_FILE') ?? 'data/carreras.json',
       archivoBd: texto('ASIGNATURAS_BD_FILE') ?? 'data/asignaturas.db.json',
       apiUrl: texto('ASIGNATURAS_API_URL'),
       apiToken: texto('ASIGNATURAS_API_TOKEN'),

@@ -123,7 +123,10 @@ El plan gratis de Render **bloquea el SMTP**, por eso la app puede enviar por la
 
 Para que el cliente **vea** los avisos, entra a `/admin` → pestaña **Asignaturas** y cambia el correo del
 coordinador/a de las asignaturas que usarán en la demo por tu correo o el del cliente (se guarda en la BD de Render,
-sin redesplegar). `backend/data/asignaturas.json` es solo la lista inicial: se copia a la BD la primera vez que se crea la tabla.
+sin redesplegar). O mejor, en la pestaña **Coordinadores**: cambias el correo una vez y aplica a todas sus asignaturas.
+`backend/data/asignaturas.json` y `carreras.json` son solo la lista inicial: se copian a la BD la primera vez que se crean las tablas.
+Si la BD ya tenía asignaturas del formato anterior (coordinador/a dentro de cada asignatura), al arrancar se migran solas
+conservando lo editado: un coordinador/a por cada correo distinto.
 
 ## 5. Antes de la reunión
 

@@ -1,6 +1,6 @@
 import { Subject } from 'rxjs';
-import { AsignaturasService } from '../asignaturas/asignaturas.service';
-import { MemoriaCatalogoAsignaturas } from '../asignaturas/fuente-asignaturas';
+import { catalogoDePrueba } from '../../test/catalogo-de-prueba';
+import type { MemoriaCatalogoRepositorio } from '../asignaturas/catalogo.repositorio';
 import type { Configuracion } from '../config/configuracion';
 import type { RegistroJustificacion } from '../contrato';
 import { MemoriaJustificacionesRepositorio } from '../justificaciones/justificaciones.repositorio';
@@ -96,7 +96,7 @@ describe('NotificacionesService', () => {
   let repositorio: MemoriaJustificacionesRepositorio;
   let cartero: CarteroDePrueba;
   let servicio: NotificacionesConFecha;
-  let catalogo: MemoriaCatalogoAsignaturas;
+  let catalogo: MemoriaCatalogoRepositorio;
 
   beforeEach(() => {
     repositorio = new MemoriaJustificacionesRepositorio();
@@ -112,13 +112,14 @@ describe('NotificacionesService', () => {
       aprobadas: new Subject(),
     } as unknown as JustificacionesService;
     // Catálogo vacío: se usan las copias guardadas en cada justificación.
-    catalogo = new MemoriaCatalogoAsignaturas(() => Promise.resolve([]));
+    const prueba = catalogoDePrueba();
+    catalogo = prueba.repositorio;
     servicio = new NotificacionesConFecha(
       config,
       repositorio,
       cartero,
       justificaciones,
-      new AsignaturasService(catalogo),
+      prueba.servicio,
     );
   });
 
@@ -202,11 +203,17 @@ describe('NotificacionesService', () => {
 
   it('avisa al correo vigente del catálogo si se corrigió después del envío', async () => {
     await repositorio.guardar(registro('r1', HOY));
-    await catalogo.guardar({
-      ...ASIGNATURA_B,
+    // Se cambió el coordinador/a de Biomecánica en /admin después de que se envió la justificación.
+    await catalogo.guardarCoordinador({
+      id: 'c-nuevo',
+      nombre: 'Pedro Rojas',
+      correo: 'nuevo@example.com',
+    });
+    await catalogo.guardarAsignatura({
+      nrc: ASIGNATURA_B.nrc,
+      nombre: ASIGNATURA_B.nombre,
       carrera: 'KIN',
-      coordinador: 'Pedro Rojas',
-      coordinadorEmail: 'nuevo@example.com',
+      coordinadorId: 'c-nuevo',
     });
 
     await servicio.enviarPendientes();
@@ -216,5 +223,7 @@ describe('NotificacionesService', () => {
     ]);
     const nuevo = cartero.enviados.find((c) => c.para === 'nuevo@example.com')!;
     expect(nuevo.texto).toContain('Estimado/a Pedro Rojas');
+    // El nombre de la carrera sale de la BD (no de una lista en el código).
+    expect(nuevo.texto).toContain('Enfermería');
   });
 });

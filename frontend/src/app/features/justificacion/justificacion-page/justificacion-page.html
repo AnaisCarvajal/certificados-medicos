@@ -249,7 +249,7 @@
         <legend class="question__label">
           Carrera del estudiante <span class="required">*</span>
         </legend>
-        @for (carrera of carreras; track carrera.codigo) {
+        @for (carrera of carreras(); track carrera.codigo) {
           <label class="option">
             <input
               class="option__input"
@@ -260,6 +260,16 @@
             />
             <span>{{ carrera.nombre }}</span>
           </label>
+        }
+        @if (estadoAsignaturas() === 'cargando' && !carreras().length) {
+          <p class="card__text">Cargando carreras…</p>
+        } @else if (estadoAsignaturas() === 'error' && !carreras().length) {
+          <p class="inline-alert" role="alert">
+            No pudimos cargar las carreras.
+            <button type="button" class="link-button" (click)="cargarAsignaturas()">
+              Reintentar
+            </button>
+          </p>
         }
         <app-field-error errorId="carrera-error" [message]="carreraError" />
       </fieldset>

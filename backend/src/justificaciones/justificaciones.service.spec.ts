@@ -1,6 +1,5 @@
 import { crearPdfTexto } from '../../test/pdf-de-prueba';
-import { AsignaturasService } from '../asignaturas/asignaturas.service';
-import { MemoriaCatalogoAsignaturas } from '../asignaturas/fuente-asignaturas';
+import { catalogoDePrueba } from '../../test/catalogo-de-prueba';
 import type { Configuracion } from '../config/configuracion';
 import type { JustificacionDatos } from '../contrato';
 import { LectorDocumento } from '../verificacion/lector-documento';
@@ -49,17 +48,15 @@ function servicio(lectura: Lectura, revisionManual: boolean) {
       revisionManual,
     },
   } as Configuracion;
-  const catalogo = new MemoriaCatalogoAsignaturas(() =>
-    Promise.resolve([
-      {
-        nrc: '42301',
-        nombre: 'Fundamentos de Enfermería',
-        carrera: 'ENF',
-        coordinador: 'Daniela Vargas',
-        coordinadorEmail: 'a@example.com',
-      },
-    ]),
-  );
+  const catalogo = catalogoDePrueba([
+    {
+      nrc: '42301',
+      nombre: 'Fundamentos de Enfermería',
+      carrera: 'ENF',
+      coordinador: 'Daniela Vargas',
+      coordinadorEmail: 'a@example.com',
+    },
+  ]);
   const repositorio = new MemoriaJustificacionesRepositorio();
   return {
     repositorio,
@@ -68,7 +65,7 @@ function servicio(lectura: Lectura, revisionManual: boolean) {
       repositorio,
       new AlmacenEnMemoria(),
       new LectorFijo(lectura),
-      new AsignaturasService(catalogo),
+      catalogo.servicio,
     ),
   };
 }

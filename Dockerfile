@@ -44,7 +44,9 @@ WORKDIR /app/backend
 COPY --from=compilacion-backend --chown=node:node /app/backend/package.json ./
 COPY --from=compilacion-backend --chown=node:node /app/backend/node_modules ./node_modules
 COPY --from=compilacion-backend --chown=node:node /app/backend/dist ./dist
+# Listas iniciales: se copian a la BD la primera vez que se crean las tablas del catálogo.
 COPY --from=compilacion-backend --chown=node:node /app/backend/data/asignaturas.json ./data/asignaturas.json
+COPY --from=compilacion-backend --chown=node:node /app/backend/data/carreras.json ./data/carreras.json
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \

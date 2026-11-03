@@ -1,10 +1,15 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import {
-  type AsignaturaCatalogo,
-  AsignaturaCatalogoSchema,
+  type AsignaturaAdmin,
+  AsignaturaAdminSchema,
   type AsignaturaEdicion,
-  CatalogoAsignaturasSchema,
+  type AsignaturaEntrada,
+  type CoordinadorAdmin,
+  CoordinadorAdminSchema,
+  type CoordinadorEntrada,
+  ListaAsignaturasAdminSchema,
+  ListaCoordinadoresAdminSchema,
   CONFIRMACION_BORRAR_TODO,
   type Estado,
   ListaResumenSchema,
@@ -52,27 +57,50 @@ export class AdminService {
     });
   }
 
-  /** Catálogo de asignaturas (con el correo del coordinador/a). */
-  listarAsignaturas(): Observable<AsignaturaCatalogo[]> {
+  /** Asignaturas con su coordinador/a (id, nombre y correo). */
+  listarAsignaturas(): Observable<AsignaturaAdmin[]> {
     return this.http
       .get<unknown>(`${this.apiUrl}/admin/asignaturas`)
-      .pipe(map((respuesta) => CatalogoAsignaturasSchema.parse(respuesta)));
+      .pipe(map((respuesta) => ListaAsignaturasAdminSchema.parse(respuesta)));
   }
 
-  crearAsignatura(asignatura: AsignaturaCatalogo): Observable<AsignaturaCatalogo> {
+  crearAsignatura(asignatura: AsignaturaEntrada): Observable<AsignaturaAdmin> {
     return this.http
       .post<unknown>(`${this.apiUrl}/admin/asignaturas`, asignatura)
-      .pipe(map((respuesta) => AsignaturaCatalogoSchema.parse(respuesta)));
+      .pipe(map((respuesta) => AsignaturaAdminSchema.parse(respuesta)));
   }
 
-  actualizarAsignatura(nrc: string, cambios: AsignaturaEdicion): Observable<AsignaturaCatalogo> {
+  actualizarAsignatura(nrc: string, cambios: AsignaturaEdicion): Observable<AsignaturaAdmin> {
     return this.http
       .put<unknown>(`${this.apiUrl}/admin/asignaturas/${nrc}`, cambios)
-      .pipe(map((respuesta) => AsignaturaCatalogoSchema.parse(respuesta)));
+      .pipe(map((respuesta) => AsignaturaAdminSchema.parse(respuesta)));
   }
 
   eliminarAsignatura(nrc: string): Observable<void> {
     return this.http.delete<void>(`${this.apiUrl}/admin/asignaturas/${nrc}`);
+  }
+
+  /** Coordinadores/as con cuántas asignaturas tiene cada uno/a. */
+  listarCoordinadores(): Observable<CoordinadorAdmin[]> {
+    return this.http
+      .get<unknown>(`${this.apiUrl}/admin/coordinadores`)
+      .pipe(map((respuesta) => ListaCoordinadoresAdminSchema.parse(respuesta)));
+  }
+
+  crearCoordinador(coordinador: CoordinadorEntrada): Observable<CoordinadorAdmin> {
+    return this.http
+      .post<unknown>(`${this.apiUrl}/admin/coordinadores`, coordinador)
+      .pipe(map((respuesta) => CoordinadorAdminSchema.parse(respuesta)));
+  }
+
+  actualizarCoordinador(id: string, cambios: CoordinadorEntrada): Observable<CoordinadorAdmin> {
+    return this.http
+      .put<unknown>(`${this.apiUrl}/admin/coordinadores/${id}`, cambios)
+      .pipe(map((respuesta) => CoordinadorAdminSchema.parse(respuesta)));
+  }
+
+  eliminarCoordinador(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.apiUrl}/admin/coordinadores/${id}`);
   }
 
   /** Envía ya los avisos pendientes de licencias que empezaron (sin esperar las 08:00). */

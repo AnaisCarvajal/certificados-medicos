@@ -9,6 +9,7 @@ import { AppModule } from '../src/app.module';
 import {
   CONFIRMACION_BORRAR_TODO,
   ListaAsignaturasSchema,
+  ListaCarrerasSchema,
   ListaResumenSchema,
   MENSAJES,
   ResultadoJustificacionSchema,
@@ -81,6 +82,11 @@ describe('Justificaciones (e2e)', () => {
     }
     return req.attach('documento', documento, nombre);
   };
+
+  it('GET /api/carreras entrega las carreras de la BD', async () => {
+    const { body } = await request(app.getHttpServer()).get('/api/carreras').expect(200);
+    expect(ListaCarrerasSchema.parse(body).map((c) => c.codigo).sort()).toEqual(['ENF', 'KIN', 'NUT']);
+  });
 
   it('GET /api/asignaturas cumple el contrato y no expone correos', async () => {
     const { body } = await request(app.getHttpServer())
@@ -205,6 +211,11 @@ describe('Justificaciones (e2e)', () => {
     expect(inexistente.body.errores).toEqual({
       nrcs: 'No existe la asignatura con NRC 99999',
     });
+    const carreraInexistente = await enviar(
+      { ...CAMPOS, carrera: 'XYZ' },
+      CERTIFICADO,
+    ).expect(400);
+    expect(carreraInexistente.body.errores).toEqual({ carrera: MENSAJES.carrera });
     const otraCarrera = await enviar(
       { ...CAMPOS, nrcs: ['42301', '43401'] },
       CERTIFICADO,
@@ -334,74 +345,93 @@ describe('Justificaciones (e2e)', () => {
     });
   });
 
-  describe('catálogo de asignaturas (/admin)', () => {
-    const catalogo = (
+  describe('catálogo: carreras, coordinadores y asignaturas (/admin)', () => {
+    const admin = (
       metodo: 'get' | 'post' | 'put' | 'delete',
-      ruta = '',
+      ruta: string,
       token = 'token-de-prueba',
     ) =>
       request(app.getHttpServer())
-        [metodo](`/api/admin/asignaturas${ruta}`)
+        [metodo](`/api/admin${ruta}`)
         .set('x-admin-token', token);
 
-    const NUEVA = {
-      nrc: '45001',
-      nombre: 'Kinesiología Deportiva',
-      carrera: 'KIN',
-      coordinador: 'Pedro Rojas',
-      coordinadorEmail: ' Pedro.Rojas@UCN.cl ',
-    };
+    let pedro = '';
 
     it('exige el token', async () => {
-      await catalogo('get', '', 'otro-token').expect(403);
-      await catalogo('post', '', 'otro-token').send(NUEVA).expect(403);
+      await admin('get', '/asignaturas', 'otro-token').expect(403);
+      await admin('get', '/coordinadores', 'otro-token').expect(403);
+      await admin('post', '/coordinadores', 'otro-token').send({}).expect(403);
     });
 
-    it('crea una asignatura y la muestra en el formulario de su carrera (sin el correo)', async () => {
-      const { body } = await catalogo('post').send(NUEVA).expect(201);
-      expect(body.coordinadorEmail).toBe('pedro.rojas@ucn.cl');
+    it('crea un coordinador/a (correo normalizado y único)', async () => {
+      const { body } = await admin('post', '/coordinadores')
+        .send({ nombre: 'Pedro Rojas', correo: ' Pedro.Rojas@UCN.cl ' })
+        .expect(201);
+      expect(body).toMatchObject({ nombre: 'Pedro Rojas', correo: 'pedro.rojas@ucn.cl', asignaturas: 0 });
+      pedro = body.id;
+      const repetido = await admin('post', '/coordinadores')
+        .send({ nombre: 'Otro', correo: 'pedro.rojas@ucn.cl' })
+        .expect(409);
+      expect(repetido.body.errores.correo).toContain('Pedro Rojas');
+    });
 
-      const { body: publicas } = await request(app.getHttpServer())
-        .get('/api/asignaturas')
-        .expect(200);
-      const lista = ListaAsignaturasSchema.parse(publicas);
-      expect(lista.find((a) => a.nrc === '45001')).toEqual({
+    it('crea una asignatura con ese coordinador/a y la muestra en el formulario (sin el correo)', async () => {
+      const { body } = await admin('post', '/asignaturas')
+        .send({ nrc: '45001', nombre: 'Kinesiología Deportiva', carrera: 'KIN', coordinadorId: pedro })
+        .expect(201);
+      expect(body).toMatchObject({
+        coordinadorId: pedro,
+        coordinador: 'Pedro Rojas',
+        coordinadorEmail: 'pedro.rojas@ucn.cl',
+      });
+
+      const { body: publicas } = await request(app.getHttpServer()).get('/api/asignaturas').expect(200);
+      expect(ListaAsignaturasSchema.parse(publicas).find((a) => a.nrc === '45001')).toEqual({
         nrc: '45001',
         nombre: 'Kinesiología Deportiva',
         coordinador: 'Pedro Rojas',
         carrera: 'KIN',
       });
       expect(JSON.stringify(publicas)).not.toContain('@');
-
-      const { body: admin } = await catalogo('get').expect(200);
-      expect(admin.find((a: { nrc: string }) => a.nrc === '45001')).toMatchObject({
-        coordinadorEmail: 'pedro.rojas@ucn.cl',
-      });
     });
 
-    it('valida los datos y no repite NRC', async () => {
-      const repetida = await catalogo('post').send(NUEVA).expect(409);
-      expect(repetida.body.errores.nrc).toContain('ya existe');
-      const invalida = await catalogo('post')
-        .send({ ...NUEVA, nrc: '123', carrera: 'XYZ', coordinadorEmail: 'no-es-correo' })
+    it('valida la asignatura: NRC, que la carrera y el coordinador/a existan, y que el NRC no se repita', async () => {
+      const nrcMalo = await admin('post', '/asignaturas')
+        .send({ nrc: '123', nombre: 'X', carrera: 'KIN', coordinadorId: pedro })
         .expect(400);
-      expect(Object.keys(invalida.body.errores).sort()).toEqual([
-        'carrera',
-        'coordinadorEmail',
-        'nrc',
-      ]);
+      expect(Object.keys(nrcMalo.body.errores)).toEqual(['nrc']);
+      const referencias = await admin('post', '/asignaturas')
+        .send({ nrc: '45002', nombre: 'X', carrera: 'XYZ', coordinadorId: 'no-existe' })
+        .expect(400);
+      expect(Object.keys(referencias.body.errores).sort()).toEqual(['carrera', 'coordinadorId']);
+      const repetida = await admin('post', '/asignaturas')
+        .send({ nrc: '45001', nombre: 'X', carrera: 'KIN', coordinadorId: pedro })
+        .expect(409);
+      expect(repetida.body.errores.nrc).toContain('ya existe');
     });
 
-    it('edita y elimina', async () => {
-      const { nrc: _nrc, ...cambios } = NUEVA;
-      const { body } = await catalogo('put', '/45001')
-        .send({ ...cambios, coordinador: 'Ana Muñoz', coordinadorEmail: 'ana@ucn.cl' })
+    it('cambiar el correo del coordinador/a lo cambia en todas sus asignaturas', async () => {
+      await admin('put', `/coordinadores/${pedro}`)
+        .send({ nombre: 'Pedro Rojas', correo: 'projas@ucn.cl' })
         .expect(200);
-      expect(body).toMatchObject({ nrc: '45001', coordinador: 'Ana Muñoz' });
-      await catalogo('put', '/99999').send(cambios).expect(404);
+      const { body } = await admin('get', '/asignaturas').expect(200);
+      expect(body.find((a: { nrc: string }) => a.nrc === '45001')).toMatchObject({
+        coordinadorEmail: 'projas@ucn.cl',
+      });
+      const { body: lista } = await admin('get', '/coordinadores').expect(200);
+      expect(lista.find((c: { id: string }) => c.id === pedro)).toMatchObject({ asignaturas: 1 });
+    });
 
-      await catalogo('delete', '/45001').expect(204);
-      await catalogo('delete', '/45001').expect(404);
+    it('no elimina un coordinador/a con asignaturas; sí después de quitárselas', async () => {
+      const conAsignaturas = await admin('delete', `/coordinadores/${pedro}`).expect(409);
+      expect(conAsignaturas.body.message).toContain('1 asignatura');
+      await admin('put', '/asignaturas/99999')
+        .send({ nombre: 'X', carrera: 'KIN', coordinadorId: pedro })
+        .expect(404);
+      await admin('delete', '/asignaturas/45001').expect(204);
+      await admin('delete', '/asignaturas/45001').expect(404);
+      await admin('delete', `/coordinadores/${pedro}`).expect(204);
+      await admin('delete', `/coordinadores/${pedro}`).expect(404);
     });
   });
 });

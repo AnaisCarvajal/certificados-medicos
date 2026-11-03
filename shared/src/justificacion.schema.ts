@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { NRC_REGEX } from './asignatura.schema';
-import { CODIGOS_CARRERA } from './catalogos/carreras';
 import { MOTIVOS } from './catalogos/motivos';
 import { esFechaIsoValida } from './fechas';
 import { esRutValido, normalizarRut } from './rut';
@@ -88,7 +87,8 @@ export const JustificacionSchema = z
       .min(1, MENSAJES.requerido)
       .refine(esRutValido, MENSAJES.rut)
       .transform(normalizarRut),
-    carrera: z.enum(CODIGOS_CARRERA, { error: MENSAJES.carrera }),
+    // Que la carrera exista lo comprueba el backend contra la BD (tabla `carreras`).
+    carrera: z.string({ error: MENSAJES.carrera }).trim().min(1, MENSAJES.carrera),
     correo: z
       .string({ error: MENSAJES.requerido })
       .trim()

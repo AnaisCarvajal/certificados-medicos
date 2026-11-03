@@ -21,10 +21,10 @@ import {
   formatearFecha,
   formatearRut,
   limpiarRut,
-  nombreCarrera,
 } from '@shared';
 import { finalize } from 'rxjs';
 import { AdminSesion } from '../../../core/admin-sesion';
+import { CarrerasService } from '../../../core/carreras.service';
 import { AdminPendientes } from '../admin-pendientes';
 import { AdminService } from '../admin.service';
 import { Paginacion } from '../paginacion/paginacion';
@@ -50,6 +50,7 @@ export class AdminJustificaciones {
   private readonly destroyRef = inject(DestroyRef);
   private readonly sesion = inject(AdminSesion);
   private readonly pendientes = inject(AdminPendientes);
+  private readonly carreras = inject(CarrerasService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly etiquetas = ETIQUETAS;
   protected readonly confirmacionBorrarTodo = CONFIRMACION_BORRAR_TODO;
@@ -135,6 +136,7 @@ export class AdminJustificaciones {
   ];
 
   constructor() {
+    this.carreras.cargar().pipe(takeUntilDestroyed()).subscribe({ error: () => undefined });
     this.cargar();
     // El número de la barra superior sigue a esta lista (al aprobar, rechazar, borrar o actualizar).
     effect(() => this.pendientes.cantidad.set(this.conteo().EN_REVISION));
@@ -263,7 +265,7 @@ export class AdminJustificaciones {
   }
 
   protected carrera(codigo: string): string {
-    return nombreCarrera(codigo);
+    return this.carreras.nombre(codigo);
   }
 
   /** Días de licencia, contando el primero y el último. */

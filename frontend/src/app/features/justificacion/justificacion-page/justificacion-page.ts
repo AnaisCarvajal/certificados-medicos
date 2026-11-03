@@ -13,7 +13,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import {
   type Asignatura,
-  CARRERAS,
   CONVERTIBLES_A_PDF,
   DOCUMENTO,
   DOMINIO_CORREO,
@@ -28,7 +27,8 @@ import {
   etiquetaAsignatura,
   formatearRut,
 } from '@shared';
-import { finalize } from 'rxjs';
+import { finalize, forkJoin } from 'rxjs';
+import { CarrerasService } from '../../../core/carreras.service';
 import { FieldError } from '../../../shared/field-error/field-error';
 import { imagenAPdf } from '../imagen-a-pdf';
 import { JustificacionField, createJustificacionForm } from '../justificacion.form';
@@ -52,7 +52,9 @@ export class JustificacionPage {
   private readonly fb = inject(NonNullableFormBuilder);
 
   protected readonly form = createJustificacionForm(this.fb);
-  protected readonly carreras = CARRERAS;
+  /** Carreras desde la BD (se cargan junto con las asignaturas). */
+  private readonly carrerasService = inject(CarrerasService);
+  protected readonly carreras = this.carrerasService.lista;
   protected readonly dominioCorreo = DOMINIO_CORREO;
   protected readonly maxAsignaturas = MAX_ASIGNATURAS;
   protected readonly textos = TEXTOS_ACEPTACION;
@@ -98,11 +100,13 @@ export class JustificacionPage {
 
   protected cargarAsignaturas(): void {
     this.estadoAsignaturas.set('cargando');
-    this.service
-      .asignaturas()
+    forkJoin({
+      asignaturas: this.service.asignaturas(),
+      carreras: this.carrerasService.cargar(),
+    })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (asignaturas) => {
+        next: ({ asignaturas }) => {
           this.asignaturas.set(asignaturas);
           this.estadoAsignaturas.set('listo');
         },

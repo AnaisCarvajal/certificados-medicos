@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { CODIGOS_CARRERA } from './catalogos/carreras';
 import { EstadoSchema, type RegistroJustificacion } from './resultado.schema';
 
 /**
@@ -17,7 +16,8 @@ export const ResumenJustificacionSchema = z.object({
   creadaEn: z.string(),
   estado: EstadoSchema,
   alumno: z.object({ nombreCompleto: z.string(), rut: z.string() }),
-  carrera: z.enum(CODIGOS_CARRERA),
+  /** Código de la carrera; el nombre lo pone el panel con `GET /api/carreras`. */
+  carrera: z.string(),
   asignaturas: z.array(
     z.object({
       nrc: z.string(),

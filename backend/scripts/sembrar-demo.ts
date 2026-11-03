@@ -14,13 +14,11 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { leerCatalogo } from '../src/asignaturas/fuente-asignaturas';
+import { leerCatalogo } from '../src/asignaturas/catalogo.repositorio';
 import { cerrarPools, obtenerPool } from '../src/comun/postgres';
 import { cargarConfiguracion } from '../src/config/configuracion';
 import {
   type AsignaturaCatalogo,
-  CARRERAS,
-  type CodigoCarrera,
   type Estado,
   type RegistroJustificacion,
   RegistroJustificacionSchema,
@@ -119,7 +117,8 @@ async function crearRegistro(
 ): Promise<RegistroJustificacion> {
   const id = randomUUID();
   const estado = estadoAleatorio();
-  const carrera: CodigoCarrera = elegir(CARRERAS).codigo;
+  // Una carrera que tenga asignaturas en la lista inicial.
+  const carrera = elegir([...new Set(catalogo.map((a) => a.carrera))]);
   const deLaCarrera = catalogo.filter((a) => a.carrera === carrera);
   const asignaturas = [...deLaCarrera]
     .sort(() => azar() - 0.5)

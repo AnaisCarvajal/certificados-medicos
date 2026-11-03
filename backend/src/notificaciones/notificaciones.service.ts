@@ -18,7 +18,6 @@ import {
   etapaLicencia,
   formatearFecha,
   formatearRut,
-  nombreCarrera,
 } from '../contrato';
 import { JustificacionesRepositorio } from '../justificaciones/justificaciones.repositorio';
 import { JustificacionesService } from '../justificaciones/justificaciones.service';
@@ -140,6 +139,7 @@ export class NotificacionesService
     incluir: (registro: RegistroJustificacion) => boolean,
   ): Promise<ResumenEnvio> {
     const vigentes = await this.catalogoVigente();
+    const carreras = await this.nombresDeCarreras();
     const pendientes: AvisoPendiente[] = (
       await this.repositorio.listar({ estado: 'APROBADA' })
     )
@@ -174,7 +174,7 @@ export class NotificacionesService
     const resumen: ResumenEnvio = { correos: 0, asignaturas: 0 };
     for (const [email, avisos] of porCoordinador) {
       try {
-        await this.cartero.enviar(this.armarCorreo(email, avisos));
+        await this.cartero.enviar(this.armarCorreo(email, avisos, carreras));
         resumen.correos++;
         resumen.asignaturas += await this.marcarEnviadas(avisos);
       } catch (error) {
@@ -239,7 +239,22 @@ export class NotificacionesService
     return marcadas;
   }
 
-  private armarCorreo(email: string, avisos: AvisoPendiente[]): Correo {
+  /** Código → nombre de cada carrera. Si no se puede leer, el correo muestra el código (ENF). */
+  private async nombresDeCarreras(): Promise<Map<string, string>> {
+    try {
+      return new Map(
+        (await this.asignaturas.listarCarreras()).map((c) => [c.codigo, c.nombre]),
+      );
+    } catch {
+      return new Map();
+    }
+  }
+
+  private armarCorreo(
+    email: string,
+    avisos: AvisoPendiente[],
+    carreras: Map<string, string>,
+  ): Correo {
     const hoy = this.hoy();
     const ordenados = [...avisos].sort(
       (a, b) =>
@@ -258,7 +273,7 @@ export class NotificacionesService
           ? ' · AVISO RETROACTIVO (la licencia ya terminó)'
           : '';
       return (
-        `• ${r.alumno.nombreCompleto.toLocaleUpperCase('es-CL')} (RUT ${formatearRut(r.alumno.rut)}, ${nombreCarrera(r.carrera)})\n` +
+        `• ${r.alumno.nombreCompleto.toLocaleUpperCase('es-CL')} (RUT ${formatearRut(r.alumno.rut)}, ${carreras.get(r.carrera) ?? r.carrera})\n` +
         `  ${asignatura.nombre.toLocaleUpperCase('es-CL')} – NRC ${asignatura.nrc}\n` +
         `  Licencia ${periodo} · Folio ${r.id}${retroactivo}`
       );

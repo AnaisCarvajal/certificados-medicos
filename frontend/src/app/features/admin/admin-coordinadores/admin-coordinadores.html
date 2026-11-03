@@ -1,0 +1,221 @@
+<header class="cabecera">
+  <div>
+    <h1 class="titulo">Coordinadores</h1>
+    <p class="nota">
+      Cada persona se escribe una vez. Si cambias su correo aquí, cambia en todas sus asignaturas.
+    </p>
+  </div>
+</header>
+
+@if (aviso(); as mensaje) {
+  <p class="aviso" role="status">{{ mensaje }}</p>
+}
+@if (error(); as mensaje) {
+  <p class="error" role="alert">{{ mensaje }}</p>
+}
+
+<h2 class="titulo-carrera">
+  Coordinadores/as <span class="tenue">· {{ coordinadores().length }}</span>
+</h2>
+<div class="herramientas-tabla">
+  <input
+    #buscador
+    type="search"
+    class="campo campo--buscar"
+    placeholder="Buscar por nombre o correo"
+    aria-label="Buscar coordinadores"
+    [value]="busqueda()"
+    (input)="busqueda.set(buscador.value)"
+  />
+  <button type="button" class="boton boton--con-icono" (click)="nuevo()">
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2.5"
+      stroke-linecap="round"
+    >
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+    Agregar coordinador/a
+  </button>
+</div>
+
+@if (visibles().length) {
+  <table class="tabla">
+    <thead>
+      <tr>
+        <th scope="col">Nombre</th>
+        <th scope="col">Correo</th>
+        <th scope="col">Asignaturas</th>
+        <th scope="col"><span class="solo-lector">Acciones</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (c of visibles(); track c.id) {
+        <tr class="registro">
+          <td data-label="Nombre">{{ c.nombre }}</td>
+          <td data-label="Correo" class="correo">{{ c.correo }}</td>
+          <td data-label="Asignaturas">
+            {{ c.asignaturas }}
+            @if (!c.asignaturas) {
+              <span class="tenue">· sin asignaturas</span>
+            }
+          </td>
+          <td class="acciones">
+            <button type="button" class="enlace" (click)="editar(c)">Editar</button>
+            <button type="button" class="enlace enlace--rojo" (click)="pedirEliminar(c)">
+              Eliminar
+            </button>
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+  <app-paginacion
+    etiqueta="Páginas de coordinadores"
+    [total]="filtrados().length"
+    [pagina]="paginaActual()"
+    (cambiar)="pagina.set($event)"
+  />
+} @else if (!cargando()) {
+  <p class="vacio">
+    {{
+      busqueda().trim()
+        ? 'Ningún coordinador/a coincide con la búsqueda.'
+        : 'Aún no hay coordinadores. Agrega uno para asignarle asignaturas.'
+    }}
+  </p>
+}
+
+<!-- Agregar o editar -->
+<dialog
+  #dialogo
+  class="modal"
+  aria-labelledby="titulo-coordinador"
+  (close)="limpiar()"
+  (click)="clicFuera($event, dialogo)"
+>
+  <form class="ficha" (submit)="$event.preventDefault(); guardar()" novalidate>
+    <header class="modal__cabecera">
+      <h2 id="titulo-coordinador" class="modal__titulo">
+        {{ editando() ? 'Editar coordinador/a' : 'Agregar coordinador/a' }}
+      </h2>
+      <button type="button" class="modal__cerrar" aria-label="Cerrar" (click)="cancelar()">✕</button>
+    </header>
+    @if (errorFormulario(); as mensaje) {
+      <p class="error" role="alert">{{ mensaje }}</p>
+    }
+    <div class="ficha__campos ficha__campos--dos">
+      <label class="ficha__campo">
+        <span class="etiqueta">Nombre</span>
+        <input
+          #nombre
+          class="campo"
+          autocomplete="off"
+          [value]="datos().nombre"
+          [attr.aria-invalid]="!!errores().nombre"
+          (input)="escribir('nombre', nombre.value)"
+        />
+        @if (errores().nombre; as mensaje) {
+          <span class="error-campo">{{ mensaje }}</span>
+        }
+      </label>
+      <label class="ficha__campo">
+        <span class="etiqueta">Correo</span>
+        <input
+          #correo
+          class="campo"
+          type="email"
+          autocomplete="off"
+          [value]="datos().correo"
+          [attr.aria-invalid]="!!errores().correo"
+          (input)="escribir('correo', correo.value)"
+        />
+        @if (errores().correo; as mensaje) {
+          <span class="error-campo">{{ mensaje }}</span>
+        }
+      </label>
+    </div>
+    @if (editando()) {
+      <p class="ayuda">El cambio aplica a todas sus asignaturas y a los avisos que aún no se envían.</p>
+    }
+    <div class="modal__acciones">
+      <button type="button" class="boton boton--linea" (click)="cancelar()">Cancelar</button>
+      <button type="submit" class="boton" [disabled]="guardando()">
+        {{ guardando() ? 'Guardando…' : editando() ? 'Guardar cambios' : 'Agregar' }}
+      </button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Confirmación antes de eliminar -->
+<dialog
+  #confirmacion
+  class="modal modal--confirmar"
+  role="alertdialog"
+  aria-labelledby="titulo-eliminar-coordinador"
+  (close)="porEliminar.set(null)"
+  (click)="clicFuera($event, confirmacion)"
+>
+  @if (porEliminar(); as c) {
+    <div class="confirmacion">
+      <div class="confirmacion__icono" aria-hidden="true">
+        <svg
+          width="34"
+          height="34"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" />
+        </svg>
+      </div>
+      <h2 id="titulo-eliminar-coordinador" class="modal__titulo">¿Eliminar a {{ c.nombre }}?</h2>
+      @if (c.asignaturas) {
+        <!-- La BD no permite dejar asignaturas sin coordinador/a. -->
+        <p class="confirmacion__texto">
+          Coordina <strong>{{ c.asignaturas }} asignatura(s)</strong>. Antes de eliminarlo/a,
+          asígnalas a otra persona en <strong>Asignaturas</strong>.
+        </p>
+        <div class="confirmacion__acciones">
+          <button
+            type="button"
+            class="boton boton--linea"
+            data-foco
+            (click)="confirmacion.close()"
+          >
+            Entendido
+          </button>
+        </div>
+      } @else {
+        <p class="confirmacion__texto">No coordina ninguna asignatura. Esta acción no se puede deshacer.</p>
+        <div class="confirmacion__acciones">
+          <button
+            type="button"
+            class="boton boton--linea"
+            data-foco
+            [disabled]="eliminando()"
+            (click)="confirmacion.close()"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            class="boton boton--peligro"
+            [disabled]="eliminando()"
+            (click)="confirmarEliminar()"
+          >
+            {{ eliminando() ? 'Eliminando…' : 'Sí, eliminar' }}
+          </button>
+        </div>
+      }
+    </div>
+  }
+</dialog>

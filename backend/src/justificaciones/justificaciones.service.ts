@@ -20,8 +20,8 @@ import {
   type ResultadoJustificacion,
   type Revision,
   TEXTOS_ACEPTACION,
+  MENSAJES,
   formatearFecha,
-  nombreCarrera,
   rangosSeTraslapan,
   tieneFirmaPdf,
 } from '../contrato';
@@ -274,6 +274,12 @@ export class JustificacionesService {
     nrcs: readonly string[],
     carrera: string,
   ): Promise<AsignaturaCatalogo[]> {
+    if (!(await this.asignaturas.existeCarrera(carrera))) {
+      throw new BadRequestException({
+        message: 'Revisa los datos del formulario',
+        errores: { carrera: MENSAJES.carrera },
+      });
+    }
     const encontradas = await Promise.all(
       nrcs.map((nrc) => this.asignaturas.buscarPorNrc(nrc)),
     );
@@ -293,7 +299,7 @@ export class JustificacionesService {
       throw new BadRequestException({
         message: 'Revisa los datos del formulario',
         errores: {
-          nrcs: `${otraCarrera.map((a) => a.nombre).join(', ')} no es de la carrera ${nombreCarrera(carrera)}`,
+          nrcs: `${otraCarrera.map((a) => a.nombre).join(', ')} no es de la carrera ${await this.asignaturas.nombreCarrera(carrera)}`,
         },
       });
     }
