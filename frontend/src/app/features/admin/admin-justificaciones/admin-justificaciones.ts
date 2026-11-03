@@ -17,6 +17,7 @@ import {
   MAX_MOTIVO_RECHAZO,
   type ResumenJustificacion,
   type Revision,
+  diasEntre,
   formatearFecha,
   formatearRut,
   limpiarRut,
@@ -41,7 +42,7 @@ const ETIQUETAS: Record<Estado, string> = {
   selector: 'app-admin-justificaciones',
   imports: [Paginacion],
   templateUrl: './admin-justificaciones.html',
-  styleUrl: '../admin-comun.scss',
+  styleUrls: ['../admin-comun.scss', './admin-justificaciones.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AdminJustificaciones {
@@ -263,6 +264,11 @@ export class AdminJustificaciones {
 
   protected carrera(codigo: string): string {
     return nombreCarrera(codigo);
+  }
+
+  /** Días de licencia, contando el primero y el último. */
+  protected dias(registro: ResumenJustificacion): number {
+    return diasEntre(registro.fechaDesde, registro.fechaHasta ?? registro.fechaDesde) + 1;
   }
 
   protected avisadas(registro: ResumenJustificacion): number {

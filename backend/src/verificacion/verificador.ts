@@ -332,6 +332,29 @@ export const MENSAJES_RECHAZO = {
 } as const;
 
 /**
+ * Alertas para quien revisa en /admin ("notas internas"). Solo aparecen cuando un caso DUDOSO pasa a revisión
+ * (REVISION_MANUAL=true; con false esos casos se rechazan al enviarse y no se guardan).
+ * En lenguaje simple: quien revisa no tiene por qué saber qué es el OCR ni la "confianza" de la lectura.
+ * Nunca incluyen el nombre del profesional ni el RUT encontrado en el documento.
+ */
+export const NOTAS_REVISION = {
+  ilegible:
+    'No se pudo leer bien el documento (foto borrosa o escaneo de mala calidad). Revisa los datos a mano.',
+  lecturaDudosa:
+    'La foto no se leyó del todo bien, así que lo siguiente puede ser un error de lectura. Verifícalo a mano:',
+  faltantes: {
+    documentoMedico: 'El documento no parece un certificado médico.',
+    nombreAlumno: 'No se encontró el nombre del estudiante en el documento.',
+    profesional: 'No se encontró el nombre del profesional en el documento.',
+    fechas: 'Las fechas del documento no coinciden con las de la licencia ingresada.',
+  } satisfies Partial<Record<Criterio, string>> as Partial<Record<Criterio, string>>,
+  rutDistinto:
+    'El documento tiene un RUT distinto al del estudiante. Puede ser el del médico: verifica a quién pertenece.',
+  documentoRepetido: (folios: string[]) =>
+    `Este mismo archivo lo presentó otro estudiante (folio ${folios.join(', ')}). Puede ser un certificado reutilizado.`,
+};
+
+/**
  * Veredicto de la verificación automática. APROBADA aquí significa "pasó el filtro": el servicio la guarda
  * igual EN_REVISION, porque el OCR no distingue un certificado real de un texto escrito con los mismos datos.
  *

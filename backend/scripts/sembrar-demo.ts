@@ -55,11 +55,6 @@ const MOTIVOS_RECHAZO = [
   'El certificado corresponde a otra persona.',
   'Es una captura de pantalla de un texto, no un certificado médico.',
 ];
-const ALERTAS = [
-  'OCR con confianza 68: El certificado no indica el nombre del profesional que ingresaste (nombre oculto).',
-  'El certificado trae un RUT distinto al ingresado por el estudiante (puede ser el del profesional): verificar a quién pertenece el certificado.',
-  'Lectura automática insuficiente (método ocr, confianza 41).',
-];
 
 /** Números pseudoaleatorios con semilla: cada ejecución genera un set parecido, pero no idéntico. */
 let semilla = Date.now() % 2147483647;
@@ -198,7 +193,9 @@ async function crearRegistro(
     },
     observaciones:
       estado === 'EN_REVISION' ? [MENSAJE_REVISION] : estado === 'RECHAZADA' ? [motivoRechazo] : [],
-    notasInternas: estado === 'EN_REVISION' && azar() < 0.25 ? [elegir(ALERTAS)] : [],
+    // Sin alertas: con REVISION_MANUAL=false (como en Render) los casos dudosos se rechazan al enviarse,
+    // así que lo que llega a revisión nunca las trae.
+    notasInternas: [],
     aceptaciones: {
       version: TEXTOS_ACEPTACION.version,
       declaracionVeraz: true,

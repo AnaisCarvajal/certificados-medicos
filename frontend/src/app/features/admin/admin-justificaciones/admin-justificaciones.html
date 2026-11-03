@@ -63,7 +63,12 @@
     </thead>
     <tbody>
       @for (r of visibles(); track r.id) {
-        <tr class="registro" [attr.data-estado]="r.estado">
+        <tr
+          class="registro"
+          [attr.data-estado]="r.estado"
+          [class.registro--abierta]="abierta() === r.id"
+          (click)="alternar(r)"
+        >
           <td data-label="Enviada">{{ fechaHora(r.creadaEn) }}</td>
           <td data-label="Estudiante">
             <strong>{{ r.alumno.nombreCompleto }}</strong>
@@ -83,154 +88,204 @@
             <span class="estado" [attr.data-estado]="r.estado">{{ etiquetas[r.estado] }}</span>
           </td>
           <td class="acciones">
+            <!-- La fila entera abre el detalle; el botón es para teclado y lectores de pantalla. -->
             <button
               type="button"
-              class="enlace"
+              class="desplegar"
               [attr.aria-expanded]="abierta() === r.id"
-              (click)="alternar(r)"
+              [attr.aria-controls]="'detalle-' + r.id"
+              (click)="$event.stopPropagation(); alternar(r)"
             >
               {{ abierta() === r.id ? 'Cerrar' : r.estado === 'EN_REVISION' ? 'Revisar' : 'Ver' }}
+              <svg
+                class="desplegar__flecha"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M6 9l6 6 6-6" />
+              </svg>
             </button>
           </td>
         </tr>
         @if (abierta() === r.id) {
-          <tr class="detalle">
+          <tr class="detalle" [attr.data-estado]="r.estado">
             <td colspan="6">
-              <dl class="datos">
-                <dt>Folio</dt>
-                <dd class="mono">{{ r.id }}</dd>
-                <dt>Carrera</dt>
-                <dd>{{ carrera(r.carrera) }}</dd>
-                @if (r.revision; as revision) {
-                  <dt>Revisada</dt>
-                  <dd>{{ fechaHora(revision.revisadaEn) }} · {{ etiquetas[revision.decision] }}</dd>
-                  @if (revision.decision === 'RECHAZADA' && revision.comentario) {
-                    <dt>Motivo del rechazo</dt>
-                    <dd>{{ revision.comentario }}</dd>
-                  }
-                }
-              </dl>
-
-              @if (r.estado === 'EN_REVISION') {
-                <section class="revision" aria-label="Revisión del certificado">
-                  <h2 class="subtitulo">Certificado</h2>
-                  @if (pdf(); as enlace) {
-                    <a
-                      class="boton boton--linea boton--enlace"
-                      [href]="enlace"
-                      target="_blank"
-                      rel="noopener"
-                    >
-                      Ver certificado <span aria-hidden="true">↗</span>
-                      <span class="solo-lector">(se abre en una pestaña nueva)</span>
-                    </a>
-                  } @else if (cargandoPdf()) {
-                    <p class="tenue">Preparando certificado…</p>
-                  } @else if (errorPdf(); as mensaje) {
-                    <p class="error" role="alert">{{ mensaje }}</p>
-                  } @else if (!r.documentoDisponible) {
-                    <p class="tenue">El certificado ya no está disponible.</p>
-                  }
-
-                  @if (r.notasInternas.length) {
-                    <h2 class="subtitulo">Alertas de la verificación automática</h2>
-                    <ul class="lista">
-                      @for (n of r.notasInternas; track $index) {
-                        <li>{{ n }}</li>
+              <div class="ficha-detalle" [id]="'detalle-' + r.id">
+                <!-- Izquierda: los datos. Derecha: la revisión (o la decisión, si ya se revisó). -->
+                <div class="ficha-detalle__datos">
+                  <dl class="datos">
+                    <dt>Folio</dt>
+                    <dd class="mono">{{ r.id }}</dd>
+                    <dt>Carrera</dt>
+                    <dd>{{ carrera(r.carrera) }}</dd>
+                    <dt>Licencia</dt>
+                    <dd>
+                      {{ fecha(r.fechaDesde) }}
+                      @if (r.fechaHasta && r.fechaHasta !== r.fechaDesde) {
+                        al {{ fecha(r.fechaHasta) }}
                       }
-                    </ul>
-                  }
+                      <span class="tenue">· {{ dias(r) }} día(s)</span>
+                    </dd>
+                  </dl>
 
-                  <p class="ayuda">
-                    La verificación automática encontró los datos del formulario en el documento.
-                    Confirma que sea un certificado médico auténtico.
-                  </p>
-                  @if (rechazando()) {
-                    <label class="etiqueta" for="motivo-{{ r.id }}">
-                      Motivo del rechazo (se guarda junto a la justificación)
-                    </label>
-                    <textarea
-                      #motivoCampo
-                      id="motivo-{{ r.id }}"
-                      class="campo campo--area"
-                      rows="3"
-                      [attr.maxlength]="maxMotivo"
-                      [attr.aria-invalid]="!!errorMotivo()"
-                      [value]="motivo()"
-                      (input)="motivo.set(motivoCampo.value); errorMotivo.set(null)"
-                    ></textarea>
-                    @if (errorMotivo(); as mensaje) {
-                      <p class="error" role="alert">{{ mensaje }}</p>
+                  <h3 class="etiqueta-seccion">Asignaturas</h3>
+                  <ul class="asignaturas">
+                    @for (a of r.asignaturas; track a.nrc) {
+                      <li>
+                        <span>
+                          {{ a.nombre }} <span class="mono tenue">· NRC {{ a.nrc }}</span>
+                        </span>
+                        @if (a.avisada && a.avisadaEn) {
+                          <span class="aviso-chip aviso-chip--ok">
+                            Avisada {{ fechaHora(a.avisadaEn) }}
+                          </span>
+                        } @else if (r.estado === 'APROBADA') {
+                          <span class="aviso-chip">Aviso pendiente</span>
+                        }
+                      </li>
                     }
-                    <div class="fila">
-                      <button
-                        type="button"
-                        class="boton boton--peligro"
-                        [disabled]="guardandoRevision()"
-                        (click)="rechazar(r)"
+                  </ul>
+                </div>
+
+                <div class="ficha-detalle__decision">
+                  @if (r.estado === 'EN_REVISION') {
+                    <h3 class="etiqueta-seccion">Revisión</h3>
+                    @if (pdf(); as enlace) {
+                      <a
+                        class="boton boton--linea boton--enlace"
+                        [href]="enlace"
+                        target="_blank"
+                        rel="noopener"
                       >
-                        Confirmar rechazo
-                      </button>
-                      <button type="button" class="enlace" (click)="cancelarRechazo()">
-                        Cancelar
-                      </button>
-                    </div>
-                  } @else {
-                    <div class="fila">
-                      <button
-                        type="button"
-                        class="boton"
-                        [disabled]="guardandoRevision()"
-                        (click)="aprobar(r)"
-                      >
-                        Aprobar
-                      </button>
-                      <button
-                        type="button"
-                        class="boton boton--peligro"
-                        [disabled]="guardandoRevision()"
-                        (click)="rechazando.set(true)"
-                      >
-                        Rechazar
-                      </button>
-                    </div>
-                  }
-                </section>
-              }
-              <h2 class="subtitulo">Asignaturas</h2>
-              <ul class="lista">
-                @for (a of r.asignaturas; track a.nrc) {
-                  <li>
-                    {{ a.nombre }} <span class="mono">· NRC {{ a.nrc }}</span>
-                    <span class="tenue">
-                      @if (a.avisada && a.avisadaEn) {
-                        — coordinación avisada el {{ fechaHora(a.avisadaEn) }}
-                      } @else if (r.estado === 'APROBADA') {
-                        — aviso pendiente
+                        <svg
+                          width="18"
+                          height="18"
+                          viewBox="0 0 24 24"
+                          aria-hidden="true"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        >
+                          <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+                          <path d="M14 3v5h5" />
+                        </svg>
+                        Ver certificado <span aria-hidden="true">↗</span>
+                        <span class="solo-lector">(se abre en una pestaña nueva)</span>
+                      </a>
+                    } @else if (cargandoPdf()) {
+                      <p class="tenue">Preparando certificado…</p>
+                    } @else if (errorPdf(); as mensaje) {
+                      <p class="error" role="alert">{{ mensaje }}</p>
+                    } @else if (!r.documentoDisponible) {
+                      <p class="tenue">El certificado ya no está disponible.</p>
+                    }
+
+                    @if (r.notasInternas.length) {
+                      <div class="alertas" role="note">
+                        <strong>Alertas de la verificación automática</strong>
+                        <ul class="lista">
+                          @for (n of r.notasInternas; track $index) {
+                            <li>{{ n }}</li>
+                          }
+                        </ul>
+                      </div>
+                    }
+
+                    <p class="ayuda">
+                      Los datos del formulario están en el documento. Confirma que sea un certificado
+                      médico auténtico.
+                    </p>
+
+                    @if (rechazando()) {
+                      <label class="etiqueta" for="motivo-{{ r.id }}">Motivo del rechazo</label>
+                      <textarea
+                        #motivoCampo
+                        id="motivo-{{ r.id }}"
+                        class="campo campo--area"
+                        rows="3"
+                        placeholder="Se guarda junto a la justificación"
+                        [attr.maxlength]="maxMotivo"
+                        [attr.aria-invalid]="!!errorMotivo()"
+                        [value]="motivo()"
+                        (input)="motivo.set(motivoCampo.value); errorMotivo.set(null)"
+                      ></textarea>
+                      @if (errorMotivo(); as mensaje) {
+                        <p class="error" role="alert">{{ mensaje }}</p>
                       }
-                    </span>
-                  </li>
-                }
-              </ul>
-              <div class="fila fila--borrar">
-                @if (confirmandoBorrar() === r.id) {
-                  <span>¿Borrar esta justificación? No se puede deshacer.</span>
-                  <button type="button" class="boton boton--peligro" (click)="borrar(r)">
-                    Sí, borrar
-                  </button>
-                  <button type="button" class="enlace" (click)="confirmandoBorrar.set(null)">
-                    Cancelar
-                  </button>
-                } @else {
-                  <!-- Borrar elimina el registro completo (no es una decisión de revisión): se muestra aparte y discreto. -->
-                  <button
-                    type="button"
-                    class="enlace enlace--rojo"
-                    (click)="confirmandoBorrar.set(r.id)"
-                  >
-                    Borrar justificación del registro
-                  </button>
-                }
+                      <div class="decision__botones">
+                        <button type="button" class="boton boton--linea" (click)="cancelarRechazo()">
+                          Cancelar
+                        </button>
+                        <button
+                          type="button"
+                          class="boton boton--peligro"
+                          [disabled]="guardandoRevision()"
+                          (click)="rechazar(r)"
+                        >
+                          Confirmar rechazo
+                        </button>
+                      </div>
+                    } @else {
+                      <div class="decision__botones">
+                        <button
+                          type="button"
+                          class="boton boton--peligro"
+                          [disabled]="guardandoRevision()"
+                          (click)="rechazando.set(true)"
+                        >
+                          Rechazar
+                        </button>
+                        <button
+                          type="button"
+                          class="boton"
+                          [disabled]="guardandoRevision()"
+                          (click)="aprobar(r)"
+                        >
+                          Aprobar
+                        </button>
+                      </div>
+                    }
+                  } @else if (r.revision; as revision) {
+                    <h3 class="etiqueta-seccion">Decisión</h3>
+                    <p class="resultado" [attr.data-estado]="revision.decision">
+                      <strong>{{ etiquetas[revision.decision] }}</strong>
+                      <span class="tenue">el {{ fechaHora(revision.revisadaEn) }}</span>
+                    </p>
+                    @if (revision.decision === 'RECHAZADA' && revision.comentario) {
+                      <p class="motivo">«{{ revision.comentario }}»</p>
+                    }
+                  }
+                </div>
+
+                <div class="ficha-detalle__pie">
+                  @if (confirmandoBorrar() === r.id) {
+                    <span>¿Borrar esta justificación? No se puede deshacer.</span>
+                    <button type="button" class="boton boton--peligro" (click)="borrar(r)">
+                      Sí, borrar
+                    </button>
+                    <button type="button" class="enlace" (click)="confirmandoBorrar.set(null)">
+                      Cancelar
+                    </button>
+                  } @else {
+                    <!-- Borrar elimina el registro completo (no es una decisión de revisión): aparte y discreto. -->
+                    <button
+                      type="button"
+                      class="enlace enlace--rojo"
+                      (click)="confirmandoBorrar.set(r.id)"
+                    >
+                      Borrar justificación del registro
+                    </button>
+                  }
+                </div>
               </div>
             </td>
           </tr>

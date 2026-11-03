@@ -1,0 +1,233 @@
+/* Detalle desplegable de una justificación. Lo común está en ../admin-comun.scss. */
+
+/* ── Fila: se abre con un clic en cualquier parte ─────────── */
+.registro {
+  cursor: pointer;
+
+  &:hover td {
+    background: var(--option-hover);
+  }
+}
+
+/* La abierta: fondo gris, nombre más marcado y sin línea inferior (se une con su detalle). */
+.registro--abierta td,
+.registro--abierta:hover td {
+  border-bottom-color: transparent;
+  background: var(--divider);
+}
+
+.desplegar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--accent);
+  }
+}
+
+.desplegar__flecha {
+  transition: transform 150ms ease;
+
+  [aria-expanded='true'] > & {
+    transform: rotate(180deg);
+  }
+}
+
+/* ── Detalle: tarjeta blanca "colgando" de su fila ────────── */
+.detalle td {
+  padding: 0 16px 20px 0;
+  border-left: 5px solid var(--estado);
+  background: var(--divider);
+}
+
+.ficha-detalle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
+  margin-left: 16px;
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.08);
+  animation: desplegar 180ms ease-out;
+}
+
+@keyframes desplegar {
+  from {
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ficha-detalle,
+  .desplegar__flecha {
+    animation: none;
+    transition: none;
+  }
+}
+
+.ficha-detalle__datos,
+.ficha-detalle__decision {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 18px 22px;
+}
+
+/* La columna de la decisión se distingue con un fondo suave del color del estado. */
+.ficha-detalle__decision {
+  border-left: 1px solid var(--divider);
+  border-radius: 0 6px 0 0;
+  background: var(--option-hover);
+}
+
+.ficha-detalle__pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  grid-column: 1 / -1;
+  padding: 10px 22px;
+  border-top: 1px solid var(--divider);
+  font-size: 14px;
+}
+
+.etiqueta-seccion {
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-hint);
+}
+
+.ficha-detalle .datos {
+  margin: 0;
+}
+
+/* Asignaturas como lista limpia, con el estado del aviso como etiqueta a la derecha. */
+.asignaturas {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
+    padding: 8px 12px;
+    border: 1px solid var(--divider);
+    border-radius: 4px;
+  }
+}
+
+.aviso-chip {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.aviso-chip--ok {
+  background: var(--success-bg);
+  color: var(--accent);
+}
+
+.boton--enlace {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-decoration: none;
+}
+
+.alertas {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-left: 4px solid var(--revision);
+  border-radius: 0 4px 4px 0;
+  background: var(--warning-bg);
+  font-size: 14px;
+}
+
+.ficha-detalle__decision .ayuda {
+  font-size: 13px;
+}
+
+.campo--area {
+  min-height: 80px;
+  padding: 10px 12px;
+  resize: vertical;
+}
+
+.decision__botones {
+  display: flex;
+  gap: 10px;
+
+  .boton {
+    flex: 1;
+  }
+}
+
+.resultado {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+
+  strong {
+    font-size: 20px;
+    color: var(--estado);
+  }
+}
+
+.motivo {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 4px solid var(--rechazada);
+  background: var(--danger-bg);
+  font-style: italic;
+}
+
+.ficha-detalle .error {
+  margin: 0;
+}
+
+/* ── Pantallas angostas: una columna ──────────────────────── */
+@media (max-width: 860px) {
+  .ficha-detalle {
+    grid-template-columns: 1fr;
+  }
+
+  .ficha-detalle__decision {
+    border-top: 1px solid var(--divider);
+    border-left: 0;
+    border-radius: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .detalle td {
+    display: block;
+    padding: 0 0 12px;
+  }
+
+  .ficha-detalle {
+    margin: 0 8px;
+  }
+}

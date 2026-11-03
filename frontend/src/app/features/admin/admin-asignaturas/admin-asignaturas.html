@@ -32,11 +32,12 @@
   <p class="error" role="alert">{{ mensaje }}</p>
 }
 
-<div class="encabezado-tabla">
-  <h2 class="subtitulo">
-    {{ nombreCarrera() }}
-    <span class="tenue">· {{ conteo()[carrera()] }} asignatura(s)</span>
-  </h2>
+<!-- Arriba la carrera; debajo, buscador a la izquierda y "Agregar" a la derecha. -->
+<h2 class="titulo-carrera">
+  {{ nombreCarrera() }}
+  <span class="tenue">· {{ conteo()[carrera()] }} asignatura(s)</span>
+</h2>
+<div class="herramientas-tabla">
   <input
     #buscador
     type="search"

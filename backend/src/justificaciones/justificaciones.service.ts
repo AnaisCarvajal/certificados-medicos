@@ -31,6 +31,7 @@ import {
   CRITERIOS_OBLIGATORIOS,
   MENSAJES_RECHAZO,
   MENSAJE_REVISION,
+  NOTAS_REVISION,
   type Lectura,
   type ResultadoCriterios,
   decidirEstado,
@@ -87,7 +88,7 @@ export class JustificacionesService {
     ).filter((r) => r.alumno.rut !== datos.rut && r.estado !== 'RECHAZADA');
     if (repetidos.length) {
       notasInternas.push(
-        `Documento idéntico presentado antes por otro RUT (${repetidos.map((r) => r.id).join(', ')}).`,
+        NOTAS_REVISION.documentoRepetido(repetidos.map((r) => r.id)),
       );
     }
 
@@ -113,20 +114,22 @@ export class JustificacionesService {
     // pero no puede saber si el documento es auténtico.
     const estado: Estado = 'EN_REVISION';
     observaciones = [MENSAJE_REVISION];
+    // Alertas para quien revisa (en lenguaje simple; solo hay cuando un caso dudoso llega a revisión).
+    // El detalle técnico de la lectura queda en `verificacion` y en el log, no aquí.
+    const noEncontrado = CRITERIOS_OBLIGATORIOS.filter(
+      (criterio) => !resultado.criterios[criterio],
+    ).flatMap((criterio) => NOTAS_REVISION.faltantes[criterio] ?? []);
     if (!legible) {
-      notasInternas.push(
-        `Lectura automática insuficiente (método ${lectura.metodo}, confianza ${lectura.confianza}).`,
-      );
-    } else if (resultado.faltantes.length) {
-      notasInternas.push(
-        `OCR con confianza ${lectura.confianza}: ${resultado.faltantes.join(' ')}`,
-      );
+      notasInternas.push(NOTAS_REVISION.ilegible);
+    } else if (noEncontrado.length) {
+      if (lectura.metodo === 'ocr') {
+        notasInternas.push(NOTAS_REVISION.lecturaDudosa);
+      }
+      notasInternas.push(...noEncontrado);
     }
     if (resultado.rutDistinto) {
       // No se guarda el RUT encontrado: puede ser de otra persona (por ejemplo, el profesional).
-      notasInternas.push(
-        'El certificado trae un RUT distinto al ingresado por el estudiante (puede ser el del profesional): verificar a quién pertenece el certificado.',
-      );
+      notasInternas.push(NOTAS_REVISION.rutDistinto);
     }
 
     const registro: RegistroJustificacion = {

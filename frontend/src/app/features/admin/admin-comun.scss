@@ -248,11 +248,6 @@
   text-align: right;
 }
 
-.detalle td {
-  padding: 4px 16px 20px 22px;
-  background: var(--option-hover);
-}
-
 .datos {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -293,16 +288,6 @@
 }
 
 /* ── Revisión: visor del PDF y decisión ─────────────────── */
-.revision {
-  display: grid;
-  gap: 10px;
-  margin: 8px 0 4px;
-  padding: 4px 16px 16px;
-  border-left: 4px solid var(--revision);
-  background: var(--surface);
-
-}
-
 /* Un <a> con aspecto de botón: abre el PDF en otra pestaña. */
 .boton--enlace {
   display: inline-flex;
