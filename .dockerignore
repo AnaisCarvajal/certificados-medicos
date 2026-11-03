@@ -7,6 +7,7 @@
 **/.env.*
 !**/.env.example
 backend/data/db.json*
+backend/data/asignaturas.db.json*
 backend/data/outbox
 backend/storage
 .git

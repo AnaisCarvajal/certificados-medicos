@@ -1,6 +1,8 @@
 # Despliegue: Docker en local y link público (Render)
 
-Todo corre en **una sola imagen Docker**: el formulario Angular ya compilado + la API Nest, en la misma URL.
+En **Render** todo corre en **una sola imagen Docker**: el formulario Angular ya compilado + la API Nest, en la misma URL.
+En **tu computador**, `docker compose` separa cada pieza en su contenedor (backend, frontend, BD y buzón de correos).
+Las dos salen del mismo `Dockerfile` (etapas `backend`, `frontend` y la final, completa).
 La base de datos es **PostgreSQL** (provisoria) y es **enchufable**: ver [Cambiar la base de datos](#cambiar-la-base-de-datos).
 
 ```
@@ -20,16 +22,40 @@ docker compose up --build
 
 La primera vez tarda unos minutos (descarga e instala todo). Cuando veas `Nest application successfully started`:
 
-| Qué | Dónde |
-| --- | --- |
-| Formulario | http://localhost:8080 |
-| Correos que enviaría a coordinación (buzón de prueba Mailpit) | http://localhost:8025 |
-| Estado de la app | http://localhost:8080/api/salud |
-| Base de datos (DBeaver, pgAdmin) | `localhost:5432`, usuario, clave y base: `justificaciones` |
+| Contenedor | Qué | Dónde |
+| --- | --- | --- |
+| `frontend` | Formulario (Nginx; reenvía `/api` al backend) | http://localhost:8080 · panel: http://localhost:8080/admin |
+| `backend` | API (Nest) | http://localhost:3000/api/salud |
+| `correo` | Correos que enviaría a coordinación (buzón de prueba Mailpit) | http://localhost:8025 |
+| `bd` | Base de datos (DBeaver, pgAdmin) | `localhost:5432`, usuario, clave y base: `justificaciones` |
 
-- Detener: `Ctrl + C` en esa ventana, o `docker compose down`.
+- Detener: `Ctrl + C` en esa ventana, o `docker compose down`. Uno solo: `docker compose stop frontend`.
+- Reconstruir solo lo que cambiaste: `docker compose up -d --build frontend` (o `backend`).
 - Borrar también los datos de la BD: `docker compose down -v`.
-- Rutas de revisión: header `x-admin-token: demo-local`.
+- Token del panel `/admin`: `demo-local`.
+
+### Desarrollo con cambios al instante (sin reconstruir)
+
+Deja en Docker lo que no estás tocando y corre con npm lo que sí. `npm start` / `npm run start:dev` recargan solos al guardar.
+
+**Solo cambias el frontend** (lo más común):
+
+```powershell
+docker compose up -d bd correo backend
+cd frontend; npm start                  # http://localhost:4200 (y /admin con demo-local)
+```
+
+`npm start` reenvía `/api` a `localhost:3000`, que es el contenedor `backend`.
+
+**Cambias backend y frontend:**
+
+```powershell
+docker compose up -d bd correo           # (si el contenedor backend corre: docker compose stop backend)
+cd backend; Copy-Item .env.docker.example .env; npm run start:dev   # usa la BD y el buzón del compose
+cd frontend; npm start                   # otra terminal → http://localhost:4200
+```
+
+Si ya tienes un `backend/.env` con otros valores, revisa antes de sobrescribirlo.
 
 ## 2. Subir los cambios a GitHub
 

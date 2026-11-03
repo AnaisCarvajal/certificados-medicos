@@ -1,0 +1,38 @@
+# Nginx del contenedor "frontend" (solo docker compose local; Render usa la imagen completa).
+# Sirve el Angular compilado y reenvía /api al backend, así el navegador ve una sola URL (sin CORS).
+# ${BACKEND_URL} lo reemplaza la imagen de Nginx al arrancar (ver Dockerfile).
+
+server {
+  listen 80;
+  root /usr/share/nginx/html;
+
+  # Certificado de hasta 10 MB + campos del formulario.
+  client_max_body_size 12m;
+
+  # DNS de Docker. Con una variable en proxy_pass, el nombre del backend se resuelve en cada petición:
+  # Nginx arranca aunque el backend esté detenido, y lo encuentra de nuevo cuando vuelve.
+  resolver 127.0.0.11 valid=10s ipv6=off;
+  set $backend ${BACKEND_URL};
+
+  location /api/ {
+    proxy_pass $backend;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    # La lectura del certificado (OCR) puede tardar.
+    proxy_read_timeout 120s;
+  }
+
+  # Archivos con hash en el nombre (main-XXXX.js): no cambian nunca, se cachean.
+  location ~* \.(?:js|css|woff2?|svg|png|jpg|webp|ico)$ {
+    try_files $uri =404;
+    expires 1y;
+    add_header Cache-Control "public, immutable";
+  }
+
+  # Rutas de Angular (/admin, …): siempre index.html, sin caché para ver cada versión nueva.
+  location / {
+    try_files $uri $uri/ /index.html;
+    add_header Cache-Control "no-cache";
+  }
+}

@@ -47,6 +47,9 @@ Si cambias una regla en `shared/`, cambia en ambos lados a la vez. El frontend l
 docker compose up --build   # formulario en http://localhost:8080 · correos de prueba en http://localhost:8025
 ```
 
+En local cada pieza va en su contenedor (`backend`, `frontend`, `bd`, `correo`): puedes dejar en Docker la BD y el backend
+y correr el frontend con `npm start` para ver los cambios al instante. Ver [DESPLIEGUE.md](DESPLIEGUE.md#desarrollo-con-cambios-al-instante-sin-reconstruir).
+
 Para publicar en internet (Render, con PostgreSQL) y mostrarlo al cliente: **[DESPLIEGUE.md](DESPLIEGUE.md)**.
 
 ## Poner en marcha (local, sin Docker)

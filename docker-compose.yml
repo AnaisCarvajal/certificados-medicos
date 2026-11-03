@@ -1,8 +1,15 @@
-# Prueba local completa, igual a como corre en el servidor:
-#   docker compose up --build
-#   Formulario:         http://localhost:8080
-#   Correos de prueba:  http://localhost:8025   (buzón Mailpit: aquí llegan los avisos a coordinación)
+# Prueba local, cada pieza en su propio contenedor (se detienen y reconstruyen por separado):
+#   docker compose up --build              todo en Docker
+#   Formulario:         http://localhost:8080          (frontend: Nginx)
+#   API:                http://localhost:3000/api      (backend: Nest)
+#   Correos de prueba:  http://localhost:8025          (buzón Mailpit: aquí llegan los avisos a coordinación)
 #   BD (para DBeaver/pgAdmin): localhost:5432 · usuario/clave/base: justificaciones
+#
+# Desarrollo con recarga al instante (ver DESPLIEGUE.md):
+#   docker compose up -d bd correo backend     y en otra terminal: cd frontend; npm start  → http://localhost:4200
+#   docker compose up -d bd correo             y backend + frontend con npm (backend/.env.docker.example)
+#
+# Render NO usa este archivo: construye la imagen completa del Dockerfile (render.yaml).
 services:
   bd:
     image: postgres:17-alpine
@@ -23,12 +30,15 @@ services:
   correo:
     image: axllent/mailpit:latest
     ports:
-      - "8025:8025"
+      - "8025:8025" # buzón web
+      - "1025:1025" # SMTP: para un backend corriendo con npm en tu computador
 
-  app:
-    build: .
+  backend:
+    build:
+      context: .
+      target: backend
     ports:
-      - "8080:3000"
+      - "3000:3000" # también lo usa `npm start` del frontend (proxy /api → localhost:3000)
     environment:
       DB_DRIVER: postgres
       DATABASE_URL: postgres://justificaciones:justificaciones@bd:5432/justificaciones
@@ -36,9 +46,21 @@ services:
       SMTP_HOST: correo
       SMTP_PORT: "1025"
       MAIL_FROM: Justificaciones EIC <no-responder@localhost>
+      CORS_ORIGIN: http://localhost:4200,http://localhost:8080
     depends_on:
       bd:
         condition: service_healthy
+
+  frontend:
+    build:
+      context: .
+      target: frontend
+    ports:
+      - "8080:80"
+    environment:
+      # Con el backend corriendo con npm en tu computador: http://host.docker.internal:3000
+      BACKEND_URL: http://backend:3000
+    # Sin depends_on: puede correr solo (Nginx encuentra al backend cuando esté arriba).
 
 volumes:
   bd-datos:
