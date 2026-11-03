@@ -29,272 +29,297 @@
       }
     </form>
   } @else {
-    <nav class="contadores" aria-label="Filtrar por estado">
-      @for (f of filtros; track f.valor) {
-        <button
-          type="button"
-          class="contador"
-          [attr.data-estado]="f.valor"
-          [class.contador--activo]="filtro() === f.valor"
-          [attr.aria-pressed]="filtro() === f.valor"
-          (click)="filtro.set(f.valor)"
-        >
-          <span class="contador__numero">{{ conteo()[f.valor] }}</span>
-          <span class="contador__texto">{{ f.texto }}</span>
-        </button>
-      }
+    <nav class="pestanas" aria-label="Secciones del panel">
+      <button
+        type="button"
+        class="pestana"
+        [class.pestana--activa]="seccion() === 'justificaciones'"
+        [attr.aria-current]="seccion() === 'justificaciones' ? 'page' : null"
+        (click)="seccion.set('justificaciones')"
+      >
+        Justificaciones
+      </button>
+      <button
+        type="button"
+        class="pestana"
+        [class.pestana--activa]="seccion() === 'asignaturas'"
+        [attr.aria-current]="seccion() === 'asignaturas' ? 'page' : null"
+        (click)="seccion.set('asignaturas')"
+      >
+        Asignaturas
+      </button>
     </nav>
 
-    <div class="herramientas">
-      <input
-        #buscador
-        type="search"
-        class="campo campo--buscar"
-        placeholder="Buscar por nombre, RUT o folio"
-        aria-label="Buscar por nombre, RUT o folio"
-        [value]="busqueda()"
-        (input)="busqueda.set(buscador.value)"
-      />
-      <button type="button" class="boton boton--linea" [disabled]="cargando()" (click)="cargar()">
-        {{ cargando() ? 'Actualizando…' : 'Actualizar' }}
-      </button>
-      <button type="button" class="boton boton--linea" (click)="enviarAvisos()">
-        Enviar avisos pendientes
-      </button>
-    </div>
+    @if (seccion() === 'asignaturas') {
+      <app-admin-asignaturas (tokenInvalido)="tokenVencido()" />
+    } @else {
+      <nav class="contadores" aria-label="Filtrar por estado">
+        @for (f of filtros; track f.valor) {
+          <button
+            type="button"
+            class="contador"
+            [attr.data-estado]="f.valor"
+            [class.contador--activo]="filtro() === f.valor"
+            [attr.aria-pressed]="filtro() === f.valor"
+            (click)="filtro.set(f.valor)"
+          >
+            <span class="contador__numero">{{ conteo()[f.valor] }}</span>
+            <span class="contador__texto">{{ f.texto }}</span>
+          </button>
+        }
+      </nav>
 
-    @if (aviso(); as mensaje) {
-      <p class="aviso" role="status">{{ mensaje }}</p>
-    }
-    @if (error(); as mensaje) {
-      <p class="error" role="alert">{{ mensaje }}</p>
-    }
-
-    @if (visibles().length) {
-      <table class="tabla">
-        <thead>
-          <tr>
-            <th scope="col">Enviada</th>
-            <th scope="col">Estudiante</th>
-            <th scope="col">Asignaturas</th>
-            <th scope="col">Licencia</th>
-            <th scope="col">Estado</th>
-            <th scope="col"><span class="solo-lector">Acciones</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (r of visibles(); track r.id) {
-            <tr class="registro" [attr.data-estado]="r.estado">
-              <td data-label="Enviada">{{ fechaHora(r.creadaEn) }}</td>
-              <td data-label="Estudiante">
-                <strong>{{ r.alumno.nombreCompleto }}</strong>
-                <span class="mono">{{ rut(r.alumno.rut) }}</span>
-              </td>
-              <td data-label="Asignaturas">
-                {{ r.asignaturas.length }}
-                <span class="tenue">· {{ avisadas(r) }} avisada(s)</span>
-              </td>
-              <td data-label="Licencia">
-                {{ fecha(r.fechaDesde) }}
-                @if (r.fechaHasta && r.fechaHasta !== r.fechaDesde) {
-                  al {{ fecha(r.fechaHasta) }}
-                }
-              </td>
-              <td data-label="Estado">
-                <span class="estado" [attr.data-estado]="r.estado">{{ etiquetas[r.estado] }}</span>
-              </td>
-              <td class="acciones">
-                <button
-                  type="button"
-                  class="enlace"
-                  [attr.aria-expanded]="abierta() === r.id"
-                  (click)="alternar(r)"
-                >
-                  {{ abierta() === r.id ? 'Cerrar' : r.estado === 'EN_REVISION' ? 'Revisar' : 'Ver' }}
-                </button>
-              </td>
-            </tr>
-            @if (abierta() === r.id) {
-              <tr class="detalle">
-                <td colspan="6">
-                  <dl class="datos">
-                    <dt>Folio</dt>
-                    <dd class="mono">{{ r.id }}</dd>
-                    <dt>Carrera</dt>
-                    <dd>{{ carrera(r.carrera) }}</dd>
-                    @if (r.revision; as revision) {
-                      <dt>Revisada</dt>
-                      <dd>{{ fechaHora(revision.revisadaEn) }} · {{ etiquetas[revision.decision] }}</dd>
-                      @if (revision.decision === 'RECHAZADA' && revision.comentario) {
-                        <dt>Motivo del rechazo</dt>
-                        <dd>{{ revision.comentario }}</dd>
-                      }
-                    }
-                  </dl>
-
-                  @if (r.estado === 'EN_REVISION') {
-                    <section class="revision" aria-label="Revisión del certificado">
-                      <h2 class="subtitulo">Certificado</h2>
-                      @if (pdf(); as enlace) {
-                        <a
-                          class="boton boton--linea boton--enlace"
-                          [href]="enlace"
-                          target="_blank"
-                          rel="noopener"
-                        >
-                          Ver certificado <span aria-hidden="true">↗</span>
-                          <span class="solo-lector">(se abre en una pestaña nueva)</span>
-                        </a>
-                      } @else if (cargandoPdf()) {
-                        <p class="tenue">Preparando certificado…</p>
-                      } @else if (errorPdf(); as mensaje) {
-                        <p class="error" role="alert">{{ mensaje }}</p>
-                      } @else if (!r.documentoDisponible) {
-                        <p class="tenue">El certificado ya no está disponible.</p>
-                      }
-
-                      @if (r.notasInternas.length) {
-                        <h2 class="subtitulo">Alertas de la verificación automática</h2>
-                        <ul class="lista">
-                          @for (n of r.notasInternas; track $index) {
-                            <li>{{ n }}</li>
-                          }
-                        </ul>
-                      }
-
-                      <p class="ayuda">
-                        La verificación automática encontró los datos del formulario en el documento.
-                        Confirma que sea un certificado médico auténtico.
-                      </p>
-                      @if (rechazando()) {
-                        <label class="etiqueta" for="motivo-{{ r.id }}">
-                          Motivo del rechazo (se guarda junto a la justificación)
-                        </label>
-                        <textarea
-                          #motivoCampo
-                          id="motivo-{{ r.id }}"
-                          class="campo campo--area"
-                          rows="3"
-                          [attr.maxlength]="maxMotivo"
-                          [attr.aria-invalid]="!!errorMotivo()"
-                          [value]="motivo()"
-                          (input)="motivo.set(motivoCampo.value); errorMotivo.set(null)"
-                        ></textarea>
-                        @if (errorMotivo(); as mensaje) {
-                          <p class="error" role="alert">{{ mensaje }}</p>
-                        }
-                        <div class="fila">
-                          <button
-                            type="button"
-                            class="boton boton--peligro"
-                            [disabled]="guardandoRevision()"
-                            (click)="rechazar(r)"
-                          >
-                            Confirmar rechazo
-                          </button>
-                          <button type="button" class="enlace" (click)="cancelarRechazo()">
-                            Cancelar
-                          </button>
-                        </div>
-                      } @else {
-                        <div class="fila">
-                          <button
-                            type="button"
-                            class="boton"
-                            [disabled]="guardandoRevision()"
-                            (click)="aprobar(r)"
-                          >
-                            Aprobar
-                          </button>
-                          <button
-                            type="button"
-                            class="boton boton--peligro"
-                            [disabled]="guardandoRevision()"
-                            (click)="rechazando.set(true)"
-                          >
-                            Rechazar
-                          </button>
-                        </div>
-                      }
-                    </section>
-                  }
-                  <h2 class="subtitulo">Asignaturas</h2>
-                  <ul class="lista">
-                    @for (a of r.asignaturas; track a.nrc) {
-                      <li>
-                        {{ a.nombre }} <span class="mono">· NRC {{ a.nrc }}</span>
-                        <span class="tenue">
-                          @if (a.avisada && a.avisadaEn) {
-                            — coordinación avisada el {{ fechaHora(a.avisadaEn) }}
-                          } @else if (r.estado === 'APROBADA') {
-                            — aviso pendiente
-                          }
-                        </span>
-                      </li>
-                    }
-                  </ul>
-                  <div class="fila fila--borrar">
-                    @if (confirmandoBorrar() === r.id) {
-                      <span>¿Borrar esta justificación? No se puede deshacer.</span>
-                      <button type="button" class="boton boton--peligro" (click)="borrar(r)">
-                        Sí, borrar
-                      </button>
-                      <button type="button" class="enlace" (click)="confirmandoBorrar.set(null)">
-                        Cancelar
-                      </button>
-                    } @else {
-                      <!-- Borrar elimina el registro completo (no es una decisión de revisión): se muestra aparte y discreto. -->
-                      <button
-                        type="button"
-                        class="enlace enlace--rojo"
-                        (click)="confirmandoBorrar.set(r.id)"
-                      >
-                        Borrar justificación del registro
-                      </button>
-                    }
-                  </div>
-                </td>
-              </tr>
-            }
-          }
-        </tbody>
-      </table>
-    } @else if (!cargando()) {
-      <p class="vacio">
-        {{
-          registros().length
-            ? 'Ninguna justificación coincide con el filtro.'
-            : 'No hay justificaciones guardadas.'
-        }}
-      </p>
-    }
-
-    <section class="peligro" aria-labelledby="peligro-titulo">
-      <h2 id="peligro-titulo" class="subtitulo">Borrar todas las justificaciones</h2>
-      <p class="ayuda">
-        Deja la base de datos vacía, por ejemplo antes de una demostración. No se puede deshacer.
-      </p>
-      <label class="etiqueta" for="confirmar-todo">
-        Escribe <span class="mono">{{ confirmacionBorrarTodo }}</span> para confirmar
-      </label>
-      <div class="fila">
+      <div class="herramientas">
         <input
-          #confirmar
-          id="confirmar-todo"
-          class="campo"
-          autocomplete="off"
-          [value]="textoBorrarTodo()"
-          (input)="textoBorrarTodo.set(confirmar.value)"
+          #buscador
+          type="search"
+          class="campo campo--buscar"
+          placeholder="Buscar por nombre, RUT o folio"
+          aria-label="Buscar por nombre, RUT o folio"
+          [value]="busqueda()"
+          (input)="busqueda.set(buscador.value)"
         />
-        <button
-          type="button"
-          class="boton boton--peligro"
-          [disabled]="textoBorrarTodo() !== confirmacionBorrarTodo || !conteo().TODAS"
-          (click)="borrarTodo()"
-        >
-          Borrar todo
+        <button type="button" class="boton boton--linea" [disabled]="cargando()" (click)="cargar()">
+          {{ cargando() ? 'Actualizando…' : 'Actualizar' }}
+        </button>
+        <button type="button" class="boton boton--linea" (click)="enviarAvisos()">
+          Enviar avisos pendientes
         </button>
       </div>
-    </section>
+
+      @if (aviso(); as mensaje) {
+        <p class="aviso" role="status">{{ mensaje }}</p>
+      }
+      @if (error(); as mensaje) {
+        <p class="error" role="alert">{{ mensaje }}</p>
+      }
+
+      @if (visibles().length) {
+        <table class="tabla">
+          <thead>
+            <tr>
+              <th scope="col">Enviada</th>
+              <th scope="col">Estudiante</th>
+              <th scope="col">Asignaturas</th>
+              <th scope="col">Licencia</th>
+              <th scope="col">Estado</th>
+              <th scope="col"><span class="solo-lector">Acciones</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of visibles(); track r.id) {
+              <tr class="registro" [attr.data-estado]="r.estado">
+                <td data-label="Enviada">{{ fechaHora(r.creadaEn) }}</td>
+                <td data-label="Estudiante">
+                  <strong>{{ r.alumno.nombreCompleto }}</strong>
+                  <span class="mono">{{ rut(r.alumno.rut) }}</span>
+                </td>
+                <td data-label="Asignaturas">
+                  {{ r.asignaturas.length }}
+                  <span class="tenue">· {{ avisadas(r) }} avisada(s)</span>
+                </td>
+                <td data-label="Licencia">
+                  {{ fecha(r.fechaDesde) }}
+                  @if (r.fechaHasta && r.fechaHasta !== r.fechaDesde) {
+                    al {{ fecha(r.fechaHasta) }}
+                  }
+                </td>
+                <td data-label="Estado">
+                  <span class="estado" [attr.data-estado]="r.estado">{{ etiquetas[r.estado] }}</span>
+                </td>
+                <td class="acciones">
+                  <button
+                    type="button"
+                    class="enlace"
+                    [attr.aria-expanded]="abierta() === r.id"
+                    (click)="alternar(r)"
+                  >
+                    {{ abierta() === r.id ? 'Cerrar' : r.estado === 'EN_REVISION' ? 'Revisar' : 'Ver' }}
+                  </button>
+                </td>
+              </tr>
+              @if (abierta() === r.id) {
+                <tr class="detalle">
+                  <td colspan="6">
+                    <dl class="datos">
+                      <dt>Folio</dt>
+                      <dd class="mono">{{ r.id }}</dd>
+                      <dt>Carrera</dt>
+                      <dd>{{ carrera(r.carrera) }}</dd>
+                      @if (r.revision; as revision) {
+                        <dt>Revisada</dt>
+                        <dd>{{ fechaHora(revision.revisadaEn) }} · {{ etiquetas[revision.decision] }}</dd>
+                        @if (revision.decision === 'RECHAZADA' && revision.comentario) {
+                          <dt>Motivo del rechazo</dt>
+                          <dd>{{ revision.comentario }}</dd>
+                        }
+                      }
+                    </dl>
+
+                    @if (r.estado === 'EN_REVISION') {
+                      <section class="revision" aria-label="Revisión del certificado">
+                        <h2 class="subtitulo">Certificado</h2>
+                        @if (pdf(); as enlace) {
+                          <a
+                            class="boton boton--linea boton--enlace"
+                            [href]="enlace"
+                            target="_blank"
+                            rel="noopener"
+                          >
+                            Ver certificado <span aria-hidden="true">↗</span>
+                            <span class="solo-lector">(se abre en una pestaña nueva)</span>
+                          </a>
+                        } @else if (cargandoPdf()) {
+                          <p class="tenue">Preparando certificado…</p>
+                        } @else if (errorPdf(); as mensaje) {
+                          <p class="error" role="alert">{{ mensaje }}</p>
+                        } @else if (!r.documentoDisponible) {
+                          <p class="tenue">El certificado ya no está disponible.</p>
+                        }
+
+                        @if (r.notasInternas.length) {
+                          <h2 class="subtitulo">Alertas de la verificación automática</h2>
+                          <ul class="lista">
+                            @for (n of r.notasInternas; track $index) {
+                              <li>{{ n }}</li>
+                            }
+                          </ul>
+                        }
+
+                        <p class="ayuda">
+                          La verificación automática encontró los datos del formulario en el documento.
+                          Confirma que sea un certificado médico auténtico.
+                        </p>
+                        @if (rechazando()) {
+                          <label class="etiqueta" for="motivo-{{ r.id }}">
+                            Motivo del rechazo (se guarda junto a la justificación)
+                          </label>
+                          <textarea
+                            #motivoCampo
+                            id="motivo-{{ r.id }}"
+                            class="campo campo--area"
+                            rows="3"
+                            [attr.maxlength]="maxMotivo"
+                            [attr.aria-invalid]="!!errorMotivo()"
+                            [value]="motivo()"
+                            (input)="motivo.set(motivoCampo.value); errorMotivo.set(null)"
+                          ></textarea>
+                          @if (errorMotivo(); as mensaje) {
+                            <p class="error" role="alert">{{ mensaje }}</p>
+                          }
+                          <div class="fila">
+                            <button
+                              type="button"
+                              class="boton boton--peligro"
+                              [disabled]="guardandoRevision()"
+                              (click)="rechazar(r)"
+                            >
+                              Confirmar rechazo
+                            </button>
+                            <button type="button" class="enlace" (click)="cancelarRechazo()">
+                              Cancelar
+                            </button>
+                          </div>
+                        } @else {
+                          <div class="fila">
+                            <button
+                              type="button"
+                              class="boton"
+                              [disabled]="guardandoRevision()"
+                              (click)="aprobar(r)"
+                            >
+                              Aprobar
+                            </button>
+                            <button
+                              type="button"
+                              class="boton boton--peligro"
+                              [disabled]="guardandoRevision()"
+                              (click)="rechazando.set(true)"
+                            >
+                              Rechazar
+                            </button>
+                          </div>
+                        }
+                      </section>
+                    }
+                    <h2 class="subtitulo">Asignaturas</h2>
+                    <ul class="lista">
+                      @for (a of r.asignaturas; track a.nrc) {
+                        <li>
+                          {{ a.nombre }} <span class="mono">· NRC {{ a.nrc }}</span>
+                          <span class="tenue">
+                            @if (a.avisada && a.avisadaEn) {
+                              — coordinación avisada el {{ fechaHora(a.avisadaEn) }}
+                            } @else if (r.estado === 'APROBADA') {
+                              — aviso pendiente
+                            }
+                          </span>
+                        </li>
+                      }
+                    </ul>
+                    <div class="fila fila--borrar">
+                      @if (confirmandoBorrar() === r.id) {
+                        <span>¿Borrar esta justificación? No se puede deshacer.</span>
+                        <button type="button" class="boton boton--peligro" (click)="borrar(r)">
+                          Sí, borrar
+                        </button>
+                        <button type="button" class="enlace" (click)="confirmandoBorrar.set(null)">
+                          Cancelar
+                        </button>
+                      } @else {
+                        <!-- Borrar elimina el registro completo (no es una decisión de revisión): se muestra aparte y discreto. -->
+                        <button
+                          type="button"
+                          class="enlace enlace--rojo"
+                          (click)="confirmandoBorrar.set(r.id)"
+                        >
+                          Borrar justificación del registro
+                        </button>
+                      }
+                    </div>
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      } @else if (!cargando()) {
+        <p class="vacio">
+          {{
+            registros().length
+              ? 'Ninguna justificación coincide con el filtro.'
+              : 'No hay justificaciones guardadas.'
+          }}
+        </p>
+      }
+
+      <section class="peligro" aria-labelledby="peligro-titulo">
+        <h2 id="peligro-titulo" class="subtitulo">Borrar todas las justificaciones</h2>
+        <p class="ayuda">
+          Deja la base de datos vacía, por ejemplo antes de una demostración. No se puede deshacer.
+        </p>
+        <label class="etiqueta" for="confirmar-todo">
+          Escribe <span class="mono">{{ confirmacionBorrarTodo }}</span> para confirmar
+        </label>
+        <div class="fila">
+          <input
+            #confirmar
+            id="confirmar-todo"
+            class="campo"
+            autocomplete="off"
+            [value]="textoBorrarTodo()"
+            (input)="textoBorrarTodo.set(confirmar.value)"
+          />
+          <button
+            type="button"
+            class="boton boton--peligro"
+            [disabled]="textoBorrarTodo() !== confirmacionBorrarTodo || !conteo().TODAS"
+            (click)="borrarTodo()"
+          >
+            Borrar todo
+          </button>
+        </div>
+      </section>
+    }
   }
 </main>

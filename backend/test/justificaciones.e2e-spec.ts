@@ -129,7 +129,12 @@ describe('Justificaciones (e2e)', () => {
   it('rechaza indicando qué falta y no guarda el envío', async () => {
     const { body: antes } = await panel('get', '/justificaciones').expect(200);
     const { body } = await enviar(
-      { ...CAMPOS, nrcs: '43401', nombreProfesional: 'Pedro Castillo' },
+      {
+        ...CAMPOS,
+        carrera: 'KIN',
+        nrcs: '43401',
+        nombreProfesional: 'Pedro Castillo',
+      },
       CERTIFICADO,
     ).expect(201);
     expect(body.estado).toBe('RECHAZADA');
@@ -149,7 +154,7 @@ describe('Justificaciones (e2e)', () => {
       'fue atendida el 10/09/2026 y requiere reposo por 2 dias.',
     ]);
     const rutDistinto = await enviar(
-      { ...CAMPOS, rut: '11.111.111-1', nrcs: ['41210'] },
+      { ...CAMPOS, carrera: 'NUT', rut: '11.111.111-1', nrcs: ['41210'] },
       otroCertificado,
     ).expect(201);
     expect(rutDistinto.body.estado).toBe('RECHAZADA');
@@ -159,7 +164,7 @@ describe('Justificaciones (e2e)', () => {
 
     // Corrige su RUT y vuelve a subir el MISMO archivo: el intento rechazado no lo bloquea.
     const corregido = await enviar(
-      { ...CAMPOS, nrcs: ['41210'] },
+      { ...CAMPOS, carrera: 'NUT', nrcs: ['41210'] },
       otroCertificado,
     ).expect(201);
     expect(corregido.body.estado).toBe('EN_REVISION');
@@ -167,7 +172,7 @@ describe('Justificaciones (e2e)', () => {
 
     // El primer certificado ya lo presentó el RUT 12.345.678-5 (y sigue en revisión).
     const repetido = await enviar(
-      { ...CAMPOS, rut: '11.111.111-1', nrcs: ['41211'] },
+      { ...CAMPOS, carrera: 'NUT', rut: '11.111.111-1', nrcs: ['41211'] },
       CERTIFICADO,
     ).expect(201);
     expect(repetido.body.estado).toBe('RECHAZADA');
@@ -199,6 +204,13 @@ describe('Justificaciones (e2e)', () => {
     ).expect(400);
     expect(inexistente.body.errores).toEqual({
       nrcs: 'No existe la asignatura con NRC 99999',
+    });
+    const otraCarrera = await enviar(
+      { ...CAMPOS, nrcs: ['42301', '43401'] },
+      CERTIFICADO,
+    ).expect(400);
+    expect(otraCarrera.body.errores).toEqual({
+      nrcs: 'Biomecánica no es de la carrera Enfermería',
     });
     const archivo = await enviar(
       { ...CAMPOS, nrcs: ['43402'] },
@@ -319,6 +331,77 @@ describe('Justificaciones (e2e)', () => {
       expect(resultado).toEqual({ eliminadas: antes.length - 1 });
       const { body: despues } = await admin('get', '/justificaciones');
       expect(despues).toEqual([]);
+    });
+  });
+
+  describe('catálogo de asignaturas (/admin)', () => {
+    const catalogo = (
+      metodo: 'get' | 'post' | 'put' | 'delete',
+      ruta = '',
+      token = 'token-de-prueba',
+    ) =>
+      request(app.getHttpServer())
+        [metodo](`/api/admin/asignaturas${ruta}`)
+        .set('x-admin-token', token);
+
+    const NUEVA = {
+      nrc: '45001',
+      nombre: 'Kinesiología Deportiva',
+      carrera: 'KIN',
+      coordinador: 'Pedro Rojas',
+      coordinadorEmail: ' Pedro.Rojas@UCN.cl ',
+    };
+
+    it('exige el token', async () => {
+      await catalogo('get', '', 'otro-token').expect(403);
+      await catalogo('post', '', 'otro-token').send(NUEVA).expect(403);
+    });
+
+    it('crea una asignatura y la muestra en el formulario de su carrera (sin el correo)', async () => {
+      const { body } = await catalogo('post').send(NUEVA).expect(201);
+      expect(body.coordinadorEmail).toBe('pedro.rojas@ucn.cl');
+
+      const { body: publicas } = await request(app.getHttpServer())
+        .get('/api/asignaturas')
+        .expect(200);
+      const lista = ListaAsignaturasSchema.parse(publicas);
+      expect(lista.find((a) => a.nrc === '45001')).toEqual({
+        nrc: '45001',
+        nombre: 'Kinesiología Deportiva',
+        coordinador: 'Pedro Rojas',
+        carrera: 'KIN',
+      });
+      expect(JSON.stringify(publicas)).not.toContain('@');
+
+      const { body: admin } = await catalogo('get').expect(200);
+      expect(admin.find((a: { nrc: string }) => a.nrc === '45001')).toMatchObject({
+        coordinadorEmail: 'pedro.rojas@ucn.cl',
+      });
+    });
+
+    it('valida los datos y no repite NRC', async () => {
+      const repetida = await catalogo('post').send(NUEVA).expect(409);
+      expect(repetida.body.errores.nrc).toContain('ya existe');
+      const invalida = await catalogo('post')
+        .send({ ...NUEVA, nrc: '123', carrera: 'XYZ', coordinadorEmail: 'no-es-correo' })
+        .expect(400);
+      expect(Object.keys(invalida.body.errores).sort()).toEqual([
+        'carrera',
+        'coordinadorEmail',
+        'nrc',
+      ]);
+    });
+
+    it('edita y elimina', async () => {
+      const { nrc: _nrc, ...cambios } = NUEVA;
+      const { body } = await catalogo('put', '/45001')
+        .send({ ...cambios, coordinador: 'Ana Muñoz', coordinadorEmail: 'ana@ucn.cl' })
+        .expect(200);
+      expect(body).toMatchObject({ nrc: '45001', coordinador: 'Ana Muñoz' });
+      await catalogo('put', '/99999').send(cambios).expect(404);
+
+      await catalogo('delete', '/45001').expect(204);
+      await catalogo('delete', '/45001').expect(404);
     });
   });
 });

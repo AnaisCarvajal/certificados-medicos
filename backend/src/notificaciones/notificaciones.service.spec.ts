@@ -1,4 +1,6 @@
 import { Subject } from 'rxjs';
+import { AsignaturasService } from '../asignaturas/asignaturas.service';
+import { MemoriaCatalogoAsignaturas } from '../asignaturas/fuente-asignaturas';
 import type { Configuracion } from '../config/configuracion';
 import type { RegistroJustificacion } from '../contrato';
 import { MemoriaJustificacionesRepositorio } from '../justificaciones/justificaciones.repositorio';
@@ -94,6 +96,7 @@ describe('NotificacionesService', () => {
   let repositorio: MemoriaJustificacionesRepositorio;
   let cartero: CarteroDePrueba;
   let servicio: NotificacionesConFecha;
+  let catalogo: MemoriaCatalogoAsignaturas;
 
   beforeEach(() => {
     repositorio = new MemoriaJustificacionesRepositorio();
@@ -108,11 +111,14 @@ describe('NotificacionesService', () => {
     const justificaciones = {
       aprobadas: new Subject(),
     } as unknown as JustificacionesService;
+    // Catálogo vacío: se usan las copias guardadas en cada justificación.
+    catalogo = new MemoriaCatalogoAsignaturas(() => Promise.resolve([]));
     servicio = new NotificacionesConFecha(
       config,
       repositorio,
       cartero,
       justificaciones,
+      new AsignaturasService(catalogo),
     );
   });
 
@@ -192,5 +198,23 @@ describe('NotificacionesService', () => {
     expect(cartero.enviados.every((c) => c.texto.includes(enCurso.id))).toBe(
       true,
     );
+  });
+
+  it('avisa al correo vigente del catálogo si se corrigió después del envío', async () => {
+    await repositorio.guardar(registro('r1', HOY));
+    await catalogo.guardar({
+      ...ASIGNATURA_B,
+      carrera: 'KIN',
+      coordinador: 'Pedro Rojas',
+      coordinadorEmail: 'nuevo@example.com',
+    });
+
+    await servicio.enviarPendientes();
+    expect(cartero.enviados.map((c) => c.para).sort()).toEqual([
+      'a@example.com',
+      'nuevo@example.com',
+    ]);
+    const nuevo = cartero.enviados.find((c) => c.para === 'nuevo@example.com')!;
+    expect(nuevo.texto).toContain('Estimado/a Pedro Rojas');
   });
 });

@@ -149,6 +149,37 @@
   background: var(--danger-bg);
 }
 
+/* ── Pestañas del panel ────────────────────────────────── */
+.pestanas {
+  display: flex;
+  gap: 4px;
+  margin-top: 20px;
+  border-bottom: 2px solid var(--text);
+}
+
+.pestana {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 2px solid transparent;
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--ghost-hover);
+  }
+}
+
+.pestana--activa {
+  border-color: var(--text);
+  background: var(--surface);
+  color: var(--text);
+}
+
 /* ── Contadores (también son los filtros) ───────────────── */
 .contadores {
   display: grid;

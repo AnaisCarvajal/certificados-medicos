@@ -21,6 +21,7 @@ import {
 } from '@shared';
 import { finalize } from 'rxjs';
 import { AdminSesion } from '../../../core/admin-sesion';
+import { AdminAsignaturas } from '../admin-asignaturas/admin-asignaturas';
 import { AdminService } from '../admin.service';
 
 type Filtro = Estado | 'TODAS';
@@ -33,6 +34,7 @@ const ETIQUETAS: Record<Estado, string> = {
 
 @Component({
   selector: 'app-admin-page',
+  imports: [AdminAsignaturas],
   templateUrl: './admin-page.html',
   styleUrl: './admin-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -42,6 +44,7 @@ export class AdminPage {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly sesion = inject(AdminSesion);
 
+  protected readonly seccion = signal<'justificaciones' | 'asignaturas'>('justificaciones');
   protected readonly etiquetas = ETIQUETAS;
   protected readonly confirmacionBorrarTodo = CONFIRMACION_BORRAR_TODO;
 
@@ -314,12 +317,17 @@ export class AdminPage {
     this.pdf.set(null);
   }
 
+  protected tokenVencido(): void {
+    this.sesion.salir();
+    this.cerrarDetalle();
+    this.registros.set([]);
+    this.seccion.set('justificaciones');
+    this.error.set('Token inválido o vencido. Vuelve a ingresarlo.');
+  }
+
   private manejarError(error: unknown): void {
     if (error instanceof HttpErrorResponse && error.status === 403) {
-      this.sesion.salir();
-      this.cerrarDetalle();
-      this.registros.set([]);
-      this.error.set('Token inválido o vencido. Vuelve a ingresarlo.');
+      this.tokenVencido();
       return;
     }
     if (error instanceof HttpErrorResponse && error.status === 409) {

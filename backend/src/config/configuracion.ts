@@ -24,9 +24,15 @@ export interface Configuracion {
     ssl: boolean;
   };
   asignaturas: {
-    /** "archivo" (JSON local) | "api" (HTTP externo). */
-    fuente: 'archivo' | 'api';
+    /**
+     * "bd" (por defecto): editables desde /admin, en la misma BD que las justificaciones.
+     * "api": API institucional externa (solo lectura).
+     */
+    fuente: 'bd' | 'api';
+    /** Lista inicial (versionada) con que se llena el catálogo la primera vez. */
     archivo: string;
+    /** Con DB_DRIVER=json: archivo donde se guardan las asignaturas editadas. */
+    archivoBd: string;
     apiUrl?: string;
     apiToken?: string;
   };
@@ -114,8 +120,10 @@ export function cargarConfiguracion(): Configuracion {
       ssl: booleano('DATABASE_SSL', false),
     },
     asignaturas: {
-      fuente: texto('ASIGNATURAS_FUENTE') === 'api' ? 'api' : 'archivo',
+      // Cualquier otro valor (incluido el antiguo "archivo") usa el catálogo editable.
+      fuente: texto('ASIGNATURAS_FUENTE') === 'api' ? 'api' : 'bd',
       archivo: texto('ASIGNATURAS_FILE') ?? 'data/asignaturas.json',
+      archivoBd: texto('ASIGNATURAS_BD_FILE') ?? 'data/asignaturas.db.json',
       apiUrl: texto('ASIGNATURAS_API_URL'),
       apiToken: texto('ASIGNATURAS_API_TOKEN'),
     },

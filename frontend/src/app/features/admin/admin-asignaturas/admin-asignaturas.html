@@ -1,0 +1,155 @@
+<nav class="contadores contadores--carreras" aria-label="Elegir carrera">
+  @for (c of carreras; track c.codigo) {
+    <button
+      type="button"
+      class="contador"
+      [class.contador--activo]="carrera() === c.codigo"
+      [attr.aria-pressed]="carrera() === c.codigo"
+      (click)="elegirCarrera(c.codigo)"
+    >
+      <span class="contador__numero">{{ conteo()[c.codigo] }}</span>
+      <span class="contador__texto">{{ c.nombre }}</span>
+    </button>
+  }
+</nav>
+
+<p class="ayuda">
+  Son las asignaturas que ve el estudiante de {{ nombreCarrera() }} en el formulario. El correo se usa
+  solo para avisar a coordinación: no se muestra en el formulario.
+</p>
+
+@if (aviso(); as mensaje) {
+  <p class="aviso" role="status">{{ mensaje }}</p>
+}
+@if (error(); as mensaje) {
+  <p class="error" role="alert">{{ mensaje }}</p>
+}
+
+@if (visibles().length) {
+  <table class="tabla">
+    <thead>
+      <tr>
+        <th scope="col">NRC</th>
+        <th scope="col">Asignatura</th>
+        <th scope="col">Coordinador/a</th>
+        <th scope="col">Correo</th>
+        <th scope="col"><span class="solo-lector">Acciones</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (a of visibles(); track a.nrc) {
+        <tr class="registro" [class.registro--editando]="editando() === a.nrc">
+          <td data-label="NRC" class="mono">{{ a.nrc }}</td>
+          <td data-label="Asignatura">{{ a.nombre }}</td>
+          <td data-label="Coordinador/a">{{ a.coordinador }}</td>
+          <td data-label="Correo" class="correo">{{ a.coordinadorEmail }}</td>
+          <td class="acciones">
+            @if (confirmandoEliminar() === a.nrc) {
+              <span class="confirmar">
+                ¿Eliminar?
+                <button type="button" class="enlace enlace--rojo" (click)="eliminar(a)">Sí</button>
+                <button type="button" class="enlace" (click)="confirmandoEliminar.set(null)">
+                  No
+                </button>
+              </span>
+            } @else {
+              <button type="button" class="enlace" (click)="editar(a)">Editar</button>
+              <button
+                type="button"
+                class="enlace enlace--rojo"
+                (click)="confirmandoEliminar.set(a.nrc)"
+              >
+                Eliminar
+              </button>
+            }
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+} @else if (!cargando()) {
+  <p class="vacio">Aún no hay asignaturas para {{ nombreCarrera() }}.</p>
+}
+
+<form class="ficha" (submit)="$event.preventDefault(); guardar()" novalidate>
+  <h2 class="subtitulo">
+    @if (editando(); as nrc) {
+      Editar asignatura NRC {{ nrc }}
+    } @else {
+      Agregar asignatura a {{ nombreCarrera() }}
+    }
+  </h2>
+  <div class="ficha__campos">
+    <label class="ficha__campo">
+      <span class="etiqueta">NRC</span>
+      <input
+        #nrc
+        class="campo mono"
+        inputmode="numeric"
+        maxlength="5"
+        autocomplete="off"
+        [value]="datos().nrc"
+        [disabled]="!!editando()"
+        [attr.aria-invalid]="!!errores().nrc"
+        (input)="escribir('nrc', nrc.value)"
+      />
+      @if (editando()) {
+        <span class="tenue">El NRC no se cambia: si es otro, agrega una asignatura nueva.</span>
+      }
+      @if (errores().nrc; as mensaje) {
+        <span class="error-campo">{{ mensaje }}</span>
+      }
+    </label>
+    <label class="ficha__campo ficha__campo--ancho">
+      <span class="etiqueta">Nombre de la asignatura</span>
+      <input
+        #nombre
+        class="campo"
+        autocomplete="off"
+        [value]="datos().nombre"
+        [attr.aria-invalid]="!!errores().nombre"
+        (input)="escribir('nombre', nombre.value)"
+      />
+      @if (errores().nombre; as mensaje) {
+        <span class="error-campo">{{ mensaje }}</span>
+      }
+    </label>
+    <label class="ficha__campo ficha__campo--doble">
+      <span class="etiqueta">Coordinador/a</span>
+      <input
+        #coordinador
+        class="campo"
+        autocomplete="off"
+        [value]="datos().coordinador"
+        [attr.aria-invalid]="!!errores().coordinador"
+        (input)="escribir('coordinador', coordinador.value)"
+      />
+      @if (errores().coordinador; as mensaje) {
+        <span class="error-campo">{{ mensaje }}</span>
+      }
+    </label>
+    <label class="ficha__campo">
+      <span class="etiqueta">Correo del coordinador/a</span>
+      <input
+        #correo
+        class="campo"
+        type="email"
+        autocomplete="off"
+        [value]="datos().coordinadorEmail"
+        [attr.aria-invalid]="!!errores().coordinadorEmail"
+        (input)="escribir('coordinadorEmail', correo.value)"
+      />
+      @if (errores().coordinadorEmail; as mensaje) {
+        <span class="error-campo">{{ mensaje }}</span>
+      }
+    </label>
+  </div>
+  <div class="fila">
+    <button type="submit" class="boton" [disabled]="guardando()">
+      {{ guardando() ? 'Guardando…' : editando() ? 'Guardar cambios' : 'Agregar asignatura' }}
+    </button>
+    @if (editando()) {
+      <button type="button" class="enlace" (click)="cancelar()">Cancelar</button>
+    }
+  </div>
+</form>

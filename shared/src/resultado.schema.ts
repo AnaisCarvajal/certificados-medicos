@@ -56,8 +56,11 @@ export const NotificacionSchema = z.object({
 });
 export type Notificacion = z.infer<typeof NotificacionSchema>;
 
-/** Una asignatura dentro de una justificación (datos del catálogo + su propio aviso). */
-export const AsignaturaJustificadaSchema = AsignaturaCatalogoSchema.extend({
+/**
+ * Una asignatura dentro de una justificación: copia de los datos del catálogo al enviarla + su propio aviso.
+ * Sin `carrera` (la justificación ya la trae y los registros antiguos no la tienen).
+ */
+export const AsignaturaJustificadaSchema = AsignaturaCatalogoSchema.omit({ carrera: true }).extend({
   notificacion: NotificacionSchema,
 });
 export type AsignaturaJustificada = z.infer<typeof AsignaturaJustificadaSchema>;

@@ -35,7 +35,7 @@ El campo `nrcs` se envía repetido (una vez por asignatura) y las casillas como 
 src/
 ├── contrato.ts                 ← re-exporta ../../shared/src
 ├── config/                     ← variables de entorno (.env.example)
-├── asignaturas/                ← fuente: archivo JSON o API externa
+├── asignaturas/                ← catálogo editable (PostgreSQL / JSON / memoria) o API externa
 ├── justificaciones/            ← controlador, servicio, repositorios (JSON y PostgreSQL), almacén de PDFs
 ├── verificacion/
 │   ├── lector-documento.ts     ← unpdf (texto) + tesseract.js (OCR)
@@ -43,7 +43,7 @@ src/
 │   └── texto.ts                ← normalización y comparación tolerante a OCR
 └── notificaciones/             ← cron 08:00 + aviso inmediato si la licencia está en curso (carpeta local o SMTP)
 data/
-├── asignaturas.json            ← catálogo de ejemplo (editar o reemplazar por API)
+├── asignaturas.json            ← lista inicial: se copia a la BD la primera vez (luego se edita en /admin)
 ├── db.json                     ← BD momentánea (se crea sola, no se versiona)
 └── outbox/                     ← correos de prueba en local
 ```

@@ -84,6 +84,16 @@ export class JustificacionPage {
         this.erroresServidor.set({});
       }
     });
+    // Al cambiar de carrera se quitan las asignaturas elegidas que no son de la nueva.
+    this.form.controls.carrera.valueChanges.pipe(takeUntilDestroyed()).subscribe((carrera) => {
+      const nrcs = this.form.controls.nrcs;
+      for (let i = nrcs.length - 1; i >= 0; i--) {
+        const asignatura = this.asignaturas().find((a) => a.nrc === nrcs.at(i).value);
+        if (asignatura && asignatura.carrera !== carrera) {
+          nrcs.removeAt(i);
+        }
+      }
+    });
   }
 
   protected cargarAsignaturas(): void {
@@ -114,10 +124,11 @@ export class JustificacionPage {
     this.form.controls.nrcs.removeAt(indice);
   }
 
-  /** Las que todavía no se agregan (así no se puede elegir dos veces la misma). */
+  /** Las de la carrera elegida que todavía no se agregan (así no se puede elegir dos veces la misma). */
   protected asignaturasDisponibles(): Asignatura[] {
+    const carrera = this.form.controls.carrera.value;
     const elegidas = this.form.controls.nrcs.value;
-    return this.asignaturas().filter((a) => !elegidas.includes(a.nrc));
+    return this.asignaturas().filter((a) => a.carrera === carrera && !elegidas.includes(a.nrc));
   }
 
   protected etiquetaPorNrc(nrc: string): string {

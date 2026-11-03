@@ -313,13 +313,18 @@
               aria-describedby="nrcs-hint nrcs-error"
               [attr.aria-invalid]="!!nrcsError"
               [attr.aria-busy]="estadoAsignaturas() === 'cargando'"
+              [disabled]="!form.controls.carrera.value"
               (change)="agregarAsignatura(selector)"
             >
               <option value="" selected>
                 {{
                   estadoAsignaturas() === 'cargando'
                     ? 'Cargando asignaturas…'
-                    : form.controls.nrcs.length
+                    : !form.controls.carrera.value
+                      ? 'Elige primero tu carrera'
+                      : !asignaturasDisponibles().length && !form.controls.nrcs.length
+                        ? 'No hay asignaturas para tu carrera'
+                        : form.controls.nrcs.length
                       ? 'Agregar otra asignatura'
                       : 'Escoge una asignatura'
                 }}

@@ -1,4 +1,5 @@
 import { Controller, HttpCode, Module, Post, UseGuards } from '@nestjs/common';
+import { AsignaturasModule } from '../asignaturas/asignaturas.module';
 import { AdminGuard } from '../comun/admin.guard';
 import { CONFIGURACION, type Configuracion } from '../config/configuracion';
 import { JustificacionesModule } from '../justificaciones/justificaciones.module';
@@ -19,7 +20,7 @@ export class NotificacionesController {
 }
 
 @Module({
-  imports: [JustificacionesModule],
+  imports: [JustificacionesModule, AsignaturasModule],
   controllers: [NotificacionesController],
   providers: [
     NotificacionesService,

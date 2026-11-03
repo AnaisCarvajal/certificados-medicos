@@ -31,7 +31,7 @@ medical_certificate/
 | Archivo | Qué define |
 | --- | --- |
 | `justificacion.schema.ts` | Campos del formulario (varias asignaturas `nrcs`, correo `@alumnos.ucn.cl`, declaración y consentimiento), validaciones, mensajes de error y textos que se aceptan (`TEXTOS_ACEPTACION`). El backend hace `JustificacionSchema.parse(body)`; el frontend valida cada campo con `JustificacionSchema.shape.<campo>`. |
-| `asignatura.schema.ts` | Forma de las asignaturas (`nrc` de 5 dígitos, `nombre`, `coordinador`) y el texto del desplegable en MAYÚSCULAS. |
+| `asignatura.schema.ts` | Forma de las asignaturas (`nrc` de 5 dígitos, `nombre`, `coordinador`, `carrera`; el catálogo agrega `coordinadorEmail`) y el texto del desplegable en MAYÚSCULAS. |
 | `resultado.schema.ts` | Respuesta al estudiante, registro guardado en la BD (una justificación con varias asignaturas, cada una con su propio aviso), body de la revisión manual. |
 | `fechas.ts` | Fechas ISO, traslape de rangos y etapa de una licencia (futura, en curso, terminada). |
 | `rut.ts` | Validar, normalizar (`12345678-5`, como se guarda) y formatear (`12.345.678-5`, como se muestra). |
@@ -71,6 +71,7 @@ npm start              # http://localhost:4200 (proxy /api → :3000)
 - **Varias asignaturas por envío.** Un envío = un folio, un certificado y una revisión, con todas las asignaturas que tienen actividades durante la licencia. El estudiante declara que eso es verdad (no hay horarios en el sistema para comprobarlo).
 - **Días completos.** No hay "tipo de actividad": la licencia cubre la jornada completa de cada día. Así nadie puede justificar la prueba de la mañana y asistir a la de la tarde.
 - **Correo institucional obligatorio** (`@alumnos.ucn.cl`). Se valida el formato y el dominio, no que el correo sea del estudiante.
+- **Asignaturas de su carrera:** el formulario muestra solo las asignaturas de la carrera elegida, y el backend rechaza (`400`) una asignatura de otra carrera.
 - **Sin duplicados:** el mismo RUT no puede justificar la misma asignatura en días que se cruzan con otra justificación (salvo que la anterior haya sido rechazada). Responde `409`.
 
 ### Cuándo se avisa a coordinación
@@ -123,7 +124,9 @@ En la misma URL del formulario, agregando `/admin` (por ejemplo `http://localhos
 Se entra con el `ADMIN_TOKEN` (en Docker local: `demo-local`; en Render: justificaciones-eic → Environment).
 
 - Lista con contadores por estado (que sirven de filtro; abre en **En revisión**) y búsqueda por nombre, RUT o folio.
-- **Revisar:** en una justificación EN_REVISION se ve el PDF, las alertas de la verificación automática y los botones
+- Pestaña **Asignaturas:** por carrera, agregar, editar o eliminar asignaturas (NRC, nombre, coordinador/a y su correo).
+  Es lo que ve el estudiante en el formulario y a quién se avisa. Si se corrige un correo, los avisos **pendientes** ya van al nuevo.
+- **Revisar:** en una justificación EN_REVISION se abre el PDF en otra pestaña, se ven las alertas de la verificación automática y los botones
   **Aprobar** / **Rechazar** (pide el motivo). Al decidir se borra el PDF.
 - Detalle de cada justificación: carrera, asignaturas, si ya se avisó a coordinación, la decisión y el motivo del rechazo.
 - Borrar una justificación, o **todas** escribiendo `BORRAR TODO` (para dejar la base limpia antes de una demo).
@@ -148,6 +151,8 @@ Requieren el header `x-admin-token: <ADMIN_TOKEN>`:
 | PATCH | `/api/admin/panel/justificaciones/:id/revision` | Igual que la anterior, pero responde el resumen (lo usa `/admin`) |
 | DELETE | `/api/admin/panel/justificaciones/:id` | Borrar una justificación |
 | POST | `/api/admin/panel/borrar-todo` | `{ "confirmacion": "BORRAR TODO" }` borra todas |
+| GET / POST | `/api/admin/asignaturas` | Catálogo con correos / crear `{ nrc, nombre, carrera, coordinador, coordinadorEmail }` (`409` si el NRC existe) |
+| PUT / DELETE | `/api/admin/asignaturas/:nrc` | Editar (sin `nrc`) / eliminar una asignatura |
 | POST | `/api/admin/notificaciones/enviar` | Enviar ahora los avisos pendientes de licencias que ya empezaron (sin esperar las 08:00) → `{ correos, asignaturas }` |
 
 ## Cambiar piezas sin tocar el resto
@@ -155,7 +160,7 @@ Requieren el header `x-admin-token: <ADMIN_TOKEN>`:
 | Pieza | Hoy (local) | Cómo cambiarla |
 | --- | --- | --- |
 | BD | `backend/data/db.json` (formato v2) o PostgreSQL (`DB_DRIVER=postgres` + `DATABASE_URL`) | Otra clase que extienda `JustificacionesRepositorio` (ver [DESPLIEGUE.md](DESPLIEGUE.md#cambiar-la-base-de-datos)). Si tienes un `db.json` v1, bórralo o renómbralo: son datos de prueba. |
-| Asignaturas | `backend/data/asignaturas.json` | `ASIGNATURAS_FUENTE=api` + `ASIGNATURAS_API_URL` (debe devolver `[{ nrc, nombre, coordinador, coordinadorEmail }]`) |
+| Asignaturas | Editables en `/admin`, en la misma BD: tabla `asignaturas` (PostgreSQL) o `backend/data/asignaturas.db.json`. La primera vez se llenan con `backend/data/asignaturas.json` | `ASIGNATURAS_FUENTE=api` + `ASIGNATURAS_API_URL` (solo lectura; debe devolver `[{ nrc, nombre, carrera, coordinador, coordinadorEmail }]`) |
 | Correos | `.txt` en `backend/data/outbox/` | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`… o `BREVO_API_KEY` (API HTTP, para servidores sin SMTP) |
 | Horario de avisos | 08:00 America/Santiago | `NOTIFICACIONES_CRON`, `NOTIFICACIONES_TZ` |
 | PDFs en revisión | `backend/storage/certificados/` (o tabla `documentos` con PostgreSQL) | `DOCUMENTOS_DRIVER`, o una nueva clase que extienda `AlmacenDocumentos` (S3, Blob…) |

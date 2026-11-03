@@ -7,8 +7,10 @@ import {
 } from '@nestjs/common';
 import { CronJob } from 'cron';
 import { type Subscription } from 'rxjs';
+import { AsignaturasService } from '../asignaturas/asignaturas.service';
 import { CONFIGURACION, type Configuracion } from '../config/configuracion';
 import {
+  type AsignaturaCatalogo,
   type AsignaturaJustificada,
   ETIQUETA_MOTIVO,
   type RegistroJustificacion,
@@ -62,6 +64,7 @@ export class NotificacionesService
     private readonly repositorio: JustificacionesRepositorio,
     private readonly cartero: Cartero,
     private readonly justificaciones: JustificacionesService,
+    private readonly asignaturas: AsignaturasService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -136,6 +139,7 @@ export class NotificacionesService
   private async enviar(
     incluir: (registro: RegistroJustificacion) => boolean,
   ): Promise<ResumenEnvio> {
+    const vigentes = await this.catalogoVigente();
     const pendientes: AvisoPendiente[] = (
       await this.repositorio.listar({ estado: 'APROBADA' })
     )
@@ -143,7 +147,22 @@ export class NotificacionesService
       .flatMap((registro) =>
         registro.asignaturas
           .filter((asignatura) => !asignatura.notificacion.enviada)
-          .map((asignatura) => ({ registro, asignatura })),
+          .map((asignatura) => {
+            // Se avisa a quien coordina HOY (si se corrigió el correo en /admin, va al nuevo).
+            // Si la asignatura ya no está en el catálogo, se usa la copia guardada al enviar.
+            const vigente = vigentes.get(asignatura.nrc);
+            return {
+              registro,
+              asignatura: vigente
+                ? {
+                    ...asignatura,
+                    nombre: vigente.nombre,
+                    coordinador: vigente.coordinador,
+                    coordinadorEmail: vigente.coordinadorEmail,
+                  }
+                : asignatura,
+            };
+          }),
       );
 
     const porCoordinador = new Map<string, AvisoPendiente[]>();
@@ -169,6 +188,20 @@ export class NotificacionesService
       );
     }
     return resumen;
+  }
+
+  /** Catálogo actual por NRC. Si no se puede leer (p. ej. API caída), se usan las copias guardadas. */
+  private async catalogoVigente(): Promise<Map<string, AsignaturaCatalogo>> {
+    try {
+      return new Map(
+        (await this.asignaturas.listarCatalogo()).map((a) => [a.nrc, a]),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `No se pudo leer el catálogo de asignaturas (${String(error)}); se usan los correos guardados`,
+      );
+      return new Map();
+    }
   }
 
   /**

@@ -21,6 +21,7 @@ import {
   type Revision,
   TEXTOS_ACEPTACION,
   formatearFecha,
+  nombreCarrera,
   rangosSeTraslapan,
   tieneFirmaPdf,
 } from '../contrato';
@@ -69,7 +70,7 @@ export class JustificacionesService {
     archivo: ArchivoSubido | undefined,
   ): Promise<ResultadoJustificacion> {
     const pdf = this.validarArchivo(archivo);
-    const asignaturas = await this.buscarAsignaturas(datos.nrcs);
+    const asignaturas = await this.buscarAsignaturas(datos.nrcs, datos.carrera);
     await this.evitarDuplicados(datos);
 
     const id = randomUUID();
@@ -140,7 +141,7 @@ export class JustificacionesService {
         correo: datos.correo,
       },
       carrera: datos.carrera,
-      asignaturas: asignaturas.map((asignatura) => ({
+      asignaturas: asignaturas.map(({ carrera: _carrera, ...asignatura }) => ({
         ...asignatura,
         notificacion: { enviada: false },
       })),
@@ -265,9 +266,10 @@ export class JustificacionesService {
     return actualizado;
   }
 
-  /** Todas las asignaturas deben existir en el catálogo; si no, 400 indicando cuáles. */
+  /** Todas las asignaturas deben existir en el catálogo y ser de la carrera elegida; si no, 400 indicando cuáles. */
   private async buscarAsignaturas(
     nrcs: readonly string[],
+    carrera: string,
   ): Promise<AsignaturaCatalogo[]> {
     const encontradas = await Promise.all(
       nrcs.map((nrc) => this.asignaturas.buscarPorNrc(nrc)),
@@ -278,6 +280,17 @@ export class JustificacionesService {
         message: 'Revisa los datos del formulario',
         errores: {
           nrcs: `No existe la asignatura con NRC ${faltantes.join(', ')}`,
+        },
+      });
+    }
+    const otraCarrera = (encontradas as AsignaturaCatalogo[]).filter(
+      (asignatura) => asignatura.carrera !== carrera,
+    );
+    if (otraCarrera.length) {
+      throw new BadRequestException({
+        message: 'Revisa los datos del formulario',
+        errores: {
+          nrcs: `${otraCarrera.map((a) => a.nombre).join(', ')} no es de la carrera ${nombreCarrera(carrera)}`,
         },
       });
     }

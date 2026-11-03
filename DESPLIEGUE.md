@@ -67,8 +67,9 @@ El plan gratis de Render **bloquea el SMTP**, por eso la app puede enviar por la
    - `MAIL_FROM` = `Justificaciones EIC <tu-correo-verificado@...>`
 5. **Save changes** (la app se reinicia sola).
 
-Para que el cliente **vea** los avisos, cambia en `backend/data/asignaturas.json` el `coordinadorEmail`
-de las asignaturas que usarán en la demo por tu correo o el del cliente, y haz `git push`.
+Para que el cliente **vea** los avisos, entra a `/admin` → pestaña **Asignaturas** y cambia el correo del
+coordinador/a de las asignaturas que usarán en la demo por tu correo o el del cliente (se guarda en la BD de Render,
+sin redesplegar). `backend/data/asignaturas.json` es solo la lista inicial: se copia a la BD la primera vez que se crea la tabla.
 
 ## 5. Antes de la reunión
 

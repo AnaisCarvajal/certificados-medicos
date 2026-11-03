@@ -1,6 +1,10 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import {
+  type AsignaturaCatalogo,
+  AsignaturaCatalogoSchema,
+  type AsignaturaEdicion,
+  CatalogoAsignaturasSchema,
   CONFIRMACION_BORRAR_TODO,
   type Estado,
   ListaResumenSchema,
@@ -46,6 +50,29 @@ export class AdminService {
     return this.http.post<{ eliminadas: number }>(`${this.apiUrl}/admin/panel/borrar-todo`, {
       confirmacion: CONFIRMACION_BORRAR_TODO,
     });
+  }
+
+  /** Catálogo de asignaturas (con el correo del coordinador/a). */
+  listarAsignaturas(): Observable<AsignaturaCatalogo[]> {
+    return this.http
+      .get<unknown>(`${this.apiUrl}/admin/asignaturas`)
+      .pipe(map((respuesta) => CatalogoAsignaturasSchema.parse(respuesta)));
+  }
+
+  crearAsignatura(asignatura: AsignaturaCatalogo): Observable<AsignaturaCatalogo> {
+    return this.http
+      .post<unknown>(`${this.apiUrl}/admin/asignaturas`, asignatura)
+      .pipe(map((respuesta) => AsignaturaCatalogoSchema.parse(respuesta)));
+  }
+
+  actualizarAsignatura(nrc: string, cambios: AsignaturaEdicion): Observable<AsignaturaCatalogo> {
+    return this.http
+      .put<unknown>(`${this.apiUrl}/admin/asignaturas/${nrc}`, cambios)
+      .pipe(map((respuesta) => AsignaturaCatalogoSchema.parse(respuesta)));
+  }
+
+  eliminarAsignatura(nrc: string): Observable<void> {
+    return this.http.delete<void>(`${this.apiUrl}/admin/asignaturas/${nrc}`);
   }
 
   /** Envía ya los avisos pendientes de licencias que empezaron (sin esperar las 08:00). */
