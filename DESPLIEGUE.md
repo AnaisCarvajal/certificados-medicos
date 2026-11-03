@@ -57,6 +57,34 @@ cd frontend; npm start                   # otra terminal → http://localhost:42
 
 Si ya tienes un `backend/.env` con otros valores, revisa antes de sobrescribirlo.
 
+### Datos de demostración (cargar datos de prueba en la BD de Docker)
+
+Para ver el panel con muchas justificaciones (paginación, filtros, búsqueda), carga 50 justificaciones de prueba
+en el PostgreSQL del `docker compose`. Con la BD corriendo (`docker compose up -d bd`), en una terminal
+**PowerShell** ubicada en la carpeta `backend`:
+
+```powershell
+$env:DB_DRIVER="postgres"
+$env:DATABASE_URL="postgres://justificaciones:justificaciones@localhost:5432/justificaciones"
+npm.cmd run sembrar:demo
+```
+
+Luego recarga `/admin/justificaciones`. Deberías ver: `Se cargaron 50 justificaciones de demo en PostgreSQL en localhost: …`
+
+- Las dos líneas `$env:` le dicen al script que use la BD de Docker (no tu `backend/.env`). Valen solo para esa
+  terminal: al cerrarla se olvidan y no cambian ningún archivo.
+- `npm.cmd` en vez de `npm`: PowerShell bloquea `npm.ps1` si los scripts están deshabilitados en Windows
+  ("la ejecución de scripts está deshabilitada en este sistema"). Para usar `npm` a secas, una vez:
+  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+- Otra cantidad: `npm.cmd run sembrar:demo -- 120`. Cada ejecución **suma** registros a los que ya hay.
+- En Git Bash, todo en una línea:
+  `DB_DRIVER=postgres DATABASE_URL=postgres://justificaciones:justificaciones@localhost:5432/justificaciones npm run sembrar:demo`
+- Sin esas variables, el script usa la BD de tu `backend/.env` (sin `DB_DRIVER`, el archivo `data/db.json`).
+
+Mezcla estados: en revisión (con un PDF ficticio para "Ver certificado"), aprobadas y rechazadas con motivo.
+Se quitan desde `/admin` → "Borrar todas las justificaciones". El script **no escribe en una BD que no sea local**
+(por ejemplo la de Render) salvo que agregues `--forzar`.
+
 ## 2. Subir los cambios a GitHub
 
 Render despliega desde tu repositorio, así que primero sube tus cambios:

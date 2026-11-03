@@ -50,6 +50,16 @@ docker compose up --build   # formulario en http://localhost:8080 · correos de 
 En local cada pieza va en su contenedor (`backend`, `frontend`, `bd`, `correo`): puedes dejar en Docker la BD y el backend
 y correr el frontend con `npm start` para ver los cambios al instante. Ver [DESPLIEGUE.md](DESPLIEGUE.md#desarrollo-con-cambios-al-instante-sin-reconstruir).
 
+Para cargar 50 justificaciones de prueba en la BD de Docker (PowerShell, en la carpeta `backend`):
+
+```powershell
+$env:DB_DRIVER="postgres"
+$env:DATABASE_URL="postgres://justificaciones:justificaciones@localhost:5432/justificaciones"
+npm.cmd run sembrar:demo
+```
+
+Detalles en [DESPLIEGUE.md](DESPLIEGUE.md#datos-de-demostración-cargar-datos-de-prueba-en-la-bd-de-docker).
+
 Para publicar en internet (Render, con PostgreSQL) y mostrarlo al cliente: **[DESPLIEGUE.md](DESPLIEGUE.md)**.
 
 ## Poner en marcha (local, sin Docker)
@@ -124,6 +134,8 @@ El lector está detrás de una interfaz (`backend/src/verificacion/lector-docume
 ## Panel de administración (`/admin`)
 
 En la misma URL del formulario, agregando `/admin` (por ejemplo `http://localhost:8080/admin` o `https://tu-app.onrender.com/admin`).
+Una barra superior separa las dos secciones, cada una con su propia URL (se puede recargar, volver atrás o guardar el enlace):
+`/admin/justificaciones` (con el número de las que esperan revisión) y `/admin/asignaturas`.
 Se entra con el `ADMIN_TOKEN` (en Docker local: `demo-local`; en Render: justificaciones-eic → Environment).
 
 - Lista con contadores por estado (que sirven de filtro; abre en **En revisión**) y búsqueda por nombre, RUT o folio.

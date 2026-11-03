@@ -1,0 +1,62 @@
+@if (total() > 0 && (totalPaginas() > 1 || opcionesPorPagina().length)) {
+  <nav class="paginacion" [attr.aria-label]="etiqueta()">
+    <div class="paginacion__info">
+      <span class="tenue">{{ rango() }}</span>
+      @if (opcionesPorPagina().length) {
+        <label class="paginacion__tamano">
+          Mostrar
+          <select
+            #tamano
+            class="paginacion__select"
+            [value]="porPagina()"
+            (change)="cambiarPorPagina.emit(+tamano.value)"
+          >
+            @for (n of opcionesPorPagina(); track n) {
+              <option [value]="n" [selected]="n === porPagina()">{{ n }}</option>
+            }
+          </select>
+          por página
+        </label>
+      }
+    </div>
+
+    @if (totalPaginas() > 1) {
+      <div class="paginacion__botones">
+        <button
+          type="button"
+          class="paginacion__boton"
+          aria-label="Página anterior"
+          [disabled]="pagina() === 1"
+          (click)="ir(pagina() - 1)"
+        >
+          ‹
+        </button>
+        @for (n of botones(); track $index) {
+          @if (n === null) {
+            <span class="paginacion__salto" aria-hidden="true">…</span>
+          } @else {
+            <button
+              type="button"
+              class="paginacion__boton"
+              [class.paginacion__boton--activo]="n === pagina()"
+              [attr.aria-current]="n === pagina() ? 'page' : null"
+              [attr.aria-label]="'Página ' + n"
+              (click)="ir(n)"
+            >
+              {{ n }}
+            </button>
+          }
+        }
+        <button
+          type="button"
+          class="paginacion__boton"
+          aria-label="Página siguiente"
+          [disabled]="pagina() === totalPaginas()"
+          (click)="ir(pagina() + 1)"
+        >
+          ›
+        </button>
+      </div>
+    }
+  </nav>
+}

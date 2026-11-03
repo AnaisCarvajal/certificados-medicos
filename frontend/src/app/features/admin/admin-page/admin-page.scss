@@ -1,408 +1,127 @@
-/* Dirección: libro de registro administrativo. Reglas gruesas, cifras grandes, folios en mono,
-   el estado como una franja de color a la izquierda de cada fila. Misma paleta del formulario. */
+/* Contenedor del panel: barra superior con las secciones. Lo común está en ../admin-comun.scss. */
 
-:host {
-  --aprobada: var(--accent);
-  --rechazada: var(--danger);
-  --revision: var(--warning);
-  display: block;
+.barra {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  border-bottom: 1px solid var(--divider);
+  background: var(--surface);
 }
 
-.panel {
+.barra__interior {
+  display: flex;
+  align-items: stretch;
+  gap: 32px;
   max-width: 1080px;
+  min-height: 64px;
   margin: 0 auto;
-  padding: 32px 16px 64px;
+  padding: 0 16px;
 }
 
-.cabecera {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 16px;
-  border-bottom: 4px solid var(--text);
+.barra__marca {
+  display: grid;
+  align-content: center;
+  color: var(--text);
+  text-decoration: none;
+
+  .sello {
+    font-size: 11px;
+  }
 }
 
-.sello {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.titulo {
-  margin: 4px 0 6px;
+.barra__titulo {
   font-family: 'Bricolage Grotesque', sans-serif;
-  font-size: clamp(34px, 6vw, 52px);
+  font-size: 19px;
   font-weight: 800;
-  line-height: 1;
-}
-
-.nota,
-.ayuda,
-.tenue {
-  margin: 0;
-  font-size: 14px;
-  color: var(--text-hint);
-}
-
-.mono {
-  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  font-size: 0.92em;
-}
-
-/* ── Controles ─────────────────────────────────────────── */
-.fila,
-.herramientas {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.campo {
-  min-height: 44px;
-  min-width: 0;
-  padding: 0 12px;
-  border: 1px solid var(--input-line);
-  border-radius: 4px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-
-  &:focus {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-  }
-}
-
-.campo--buscar {
-  flex: 1 1 260px;
-}
-
-.boton {
-  min-height: 44px;
-  padding: 0 18px;
-  border: 2px solid var(--accent);
-  border-radius: 4px;
-  background: var(--accent);
-  color: #ffffff;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-
-  &:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
-}
-
-.boton--linea {
-  background: transparent;
-  color: var(--accent);
-}
-
-.boton--rojo {
-  border-color: var(--danger);
-  color: var(--danger);
-}
-
-.boton--peligro {
-  border-color: var(--danger);
-  background: var(--danger);
-}
-
-.enlace {
-  padding: 4px 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  font-weight: 600;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.etiqueta {
-  font-weight: 600;
-}
-
-.ingreso {
-  display: grid;
-  gap: 10px;
-  max-width: 520px;
-  margin-top: 28px;
-}
-
-.aviso,
-.error {
-  margin: 16px 0 0;
-  padding: 10px 14px;
-  border-left: 4px solid var(--accent);
-  background: var(--success-bg);
-}
-
-.error {
-  border-color: var(--danger);
-  background: var(--danger-bg);
-}
-
-/* ── Pestañas del panel ────────────────────────────────── */
-.pestanas {
-  display: flex;
-  gap: 4px;
-  margin-top: 20px;
-  border-bottom: 2px solid var(--text);
-}
-
-.pestana {
-  min-height: 44px;
-  padding: 0 18px;
-  border: 2px solid transparent;
-  border-bottom: 0;
-  border-radius: 4px 4px 0 0;
-  background: none;
-  color: var(--text-muted);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-
-  &:hover {
-    background: var(--ghost-hover);
-  }
-}
-
-.pestana--activa {
-  border-color: var(--text);
-  background: var(--surface);
-  color: var(--text);
-}
-
-/* ── Contadores (también son los filtros) ───────────────── */
-.contadores {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  margin: 24px 0 20px;
-  border-bottom: 1px solid var(--text);
-}
-
-.contador {
-  display: grid;
-  justify-items: start;
-  padding: 10px 12px 12px;
-  border: 0;
-  border-top: 4px solid transparent;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-
-  &:hover {
-    background: var(--ghost-hover);
-  }
-}
-
-.contador--activo {
-  border-top-color: var(--text);
-  background: var(--surface);
-}
-
-.contador__numero {
-  font-family: 'Bricolage Grotesque', sans-serif;
-  font-size: 34px;
-  font-weight: 700;
   line-height: 1.1;
 }
 
-.contador__texto {
-  font-size: 14px;
-  color: var(--text-muted);
+.barra__nav {
+  display: flex;
+  gap: 4px;
 }
 
-/* ── Tabla ─────────────────────────────────────────────── */
-.tabla {
-  width: 100%;
-  margin-top: 20px;
-  border-collapse: collapse;
-  background: var(--surface);
-  font-size: 15px;
-
-  th {
-    padding: 10px 12px;
-    border-bottom: 2px solid var(--text);
-    font-size: 13px;
-    text-align: left;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-  }
-
-  td {
-    padding: 12px;
-    border-bottom: 1px solid var(--divider);
-    vertical-align: top;
-  }
-
-  strong {
-    display: block;
-    font-weight: 600;
-  }
-}
-
-.registro td:first-child {
-  border-left: 5px solid var(--estado, var(--divider));
-}
-
-[data-estado='APROBADA'] {
-  --estado: var(--aprobada);
-}
-
-[data-estado='RECHAZADA'] {
-  --estado: var(--rechazada);
-}
-
-[data-estado='EN_REVISION'] {
-  --estado: var(--revision);
-}
-
-.estado {
-  font-weight: 700;
-  color: var(--estado);
-}
-
-.acciones {
-  text-align: right;
-}
-
-.detalle td {
-  padding: 4px 16px 20px 22px;
-  background: var(--option-hover);
-}
-
-.datos {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 4px 16px;
-  margin: 12px 0;
-
-  dt {
-    font-weight: 600;
-  }
-
-  dd {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-}
-
-.subtitulo {
-  margin: 16px 0 6px;
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.lista {
-  margin: 0;
-  padding-left: 20px;
-}
-
-.fila--borrar {
-  margin-top: 20px;
-  padding-top: 12px;
-  border-top: 1px dashed var(--divider);
-  font-size: 14px;
-}
-
-.enlace--rojo {
-  color: var(--danger);
-  font-weight: 500;
-}
-
-/* ── Revisión: visor del PDF y decisión ─────────────────── */
-.revision {
-  display: grid;
-  gap: 10px;
-  margin: 8px 0 4px;
-  padding: 4px 16px 16px;
-  border-left: 4px solid var(--revision);
-  background: var(--surface);
-
-}
-
-/* Un <a> con aspecto de botón: abre el PDF en otra pestaña. */
-.boton--enlace {
-  display: inline-flex;
+/* Cada sección: la activa se marca con una franja inferior (como una pestaña de la barra). */
+.barra__item {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  justify-self: start;
-  text-decoration: none;
-}
-
-.campo--area {
-  min-height: 88px;
-  padding: 10px 12px;
-  resize: vertical;
-}
-
-.vacio {
-  margin: 32px 0;
-  color: var(--text-muted);
-}
-
-.peligro {
-  display: grid;
   gap: 8px;
-  margin-top: 48px;
-  padding-top: 8px;
-  border-top: 4px solid var(--danger);
+  padding: 0 14px;
+  border-bottom: 3px solid transparent;
+  color: var(--text-muted);
+  font-weight: 600;
+  text-decoration: none;
+
+  &:hover {
+    background: var(--ghost-hover);
+    color: var(--text);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
 }
 
-.solo-lector {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+/* Fondo gris suave + franja verde: se nota cuál está abierta sin tener que buscar la línea. */
+.barra__item--activo,
+.barra__item--activo:hover {
+  border-bottom-color: var(--accent);
+  background: var(--divider); // gris verdoso de la paleta, un poco más oscuro que el hover
+  color: var(--text);
 }
 
-/* ── Móvil: cada fila de la tabla se vuelve una ficha ───── */
+/* Cuántas justificaciones esperan revisión. */
+.insignia {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--revision);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.barra__salir {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--danger);
+  }
+}
+
 @media (max-width: 720px) {
-  .contadores {
-    grid-template-columns: repeat(2, 1fr);
+  .barra__interior {
+    flex-wrap: wrap;
+    gap: 0 12px;
+    padding: 8px 12px 0;
   }
 
-  .tabla thead {
-    display: none;
+  .barra__marca {
+    padding-bottom: 6px;
   }
 
-  .tabla tr,
-  .tabla td {
-    display: block;
+  /* La navegación pasa a su propia fila, a todo el ancho. */
+  .barra__nav {
+    order: 3;
+    flex-basis: 100%;
   }
 
-  .registro {
-    border-left: 5px solid var(--estado);
-  }
-
-  .registro td,
-  .registro td:first-child {
-    padding: 4px 12px;
-    border: 0;
-  }
-
-  .registro td[data-label]::before {
-    content: attr(data-label);
-    display: block;
-    font-size: 12px;
-    font-weight: 600;
-    text-transform: uppercase;
-    color: var(--text-hint);
-  }
-
-  .acciones {
-    text-align: left;
-    border-bottom: 1px solid var(--divider) !important;
+  .barra__item {
+    flex: 1;
+    justify-content: center;
+    min-height: 44px;
   }
 }

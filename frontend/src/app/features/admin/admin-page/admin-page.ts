@@ -1,341 +1,40 @@
-import { HttpErrorResponse } from '@angular/common/http';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import {
-  CONFIRMACION_BORRAR_TODO,
-  type Estado,
-  MAX_MOTIVO_RECHAZO,
-  type ResumenJustificacion,
-  type Revision,
-  formatearFecha,
-  formatearRut,
-  limpiarRut,
-  nombreCarrera,
-} from '@shared';
-import { finalize } from 'rxjs';
+import { ChangeDetectionStrategy, Component, effect, inject } from '@angular/core';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AdminSesion } from '../../../core/admin-sesion';
-import { AdminAsignaturas } from '../admin-asignaturas/admin-asignaturas';
-import { AdminService } from '../admin.service';
+import { AdminPendientes } from '../admin-pendientes';
 
-type Filtro = Estado | 'TODAS';
-
-const ETIQUETAS: Record<Estado, string> = {
-  APROBADA: 'Aprobada',
-  RECHAZADA: 'Rechazada',
-  EN_REVISION: 'En revisión',
-};
-
+/**
+ * Contenedor del panel (/admin): pide el token y, con sesión, muestra la barra superior y la sección
+ * de la URL (/admin/justificaciones o /admin/asignaturas, ver app.routes.ts).
+ */
 @Component({
   selector: 'app-admin-page',
-  imports: [AdminAsignaturas],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive],
   templateUrl: './admin-page.html',
-  styleUrl: './admin-page.scss',
+  styleUrls: ['../admin-comun.scss', './admin-page.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AdminPage {
-  private readonly admin = inject(AdminService);
-  private readonly destroyRef = inject(DestroyRef);
   protected readonly sesion = inject(AdminSesion);
-
-  protected readonly seccion = signal<'justificaciones' | 'asignaturas'>('justificaciones');
-  protected readonly etiquetas = ETIQUETAS;
-  protected readonly confirmacionBorrarTodo = CONFIRMACION_BORRAR_TODO;
-
-  protected readonly registros = signal<ResumenJustificacion[]>([]);
-  protected readonly cargando = signal(false);
-  protected readonly error = signal<string | null>(null);
-  /** Resultado de la última acción (se anuncia a lectores de pantalla). */
-  protected readonly aviso = signal<string | null>(null);
-
-  /** Se abre en "En revisión": es lo que hay que atender. */
-  protected readonly filtro = signal<Filtro>('EN_REVISION');
-  protected readonly busqueda = signal('');
-  protected readonly abierta = signal<string | null>(null);
-  protected readonly confirmandoBorrar = signal<string | null>(null);
-  protected readonly textoBorrarTodo = signal('');
-
-  /** PDF de la justificación abierta (URL `blob:` local; se libera al cerrar). */
-  private urlPdf: string | null = null;
-  protected readonly pdf = signal<string | null>(null);
-  protected readonly cargandoPdf = signal(false);
-  protected readonly errorPdf = signal<string | null>(null);
-  /** Revisión en curso de la justificación abierta. */
-  protected readonly rechazando = signal(false);
-  protected readonly motivo = signal('');
-  protected readonly errorMotivo = signal<string | null>(null);
-  protected readonly guardandoRevision = signal(false);
-  protected readonly maxMotivo = MAX_MOTIVO_RECHAZO;
-
-  /** computed(): se recalcula solo cuando cambian los registros, el filtro o la búsqueda. */
-  protected readonly visibles = computed(() => {
-    const filtro = this.filtro();
-    const texto = this.busqueda().trim().toLowerCase();
-    const rut = limpiarRut(texto);
-    return this.registros().filter(
-      (r) =>
-        (filtro === 'TODAS' || r.estado === filtro) &&
-        (!texto ||
-          r.alumno.nombreCompleto.toLowerCase().includes(texto) ||
-          r.id.startsWith(texto) ||
-          (rut.length >= 3 && limpiarRut(r.alumno.rut).includes(rut))),
-    );
-  });
-
-  protected readonly conteo = computed(() => {
-    const conteo: Record<Filtro, number> = {
-      TODAS: 0,
-      APROBADA: 0,
-      RECHAZADA: 0,
-      EN_REVISION: 0,
-    };
-    for (const r of this.registros()) {
-      conteo.TODAS++;
-      conteo[r.estado]++;
-    }
-    return conteo;
-  });
-
-  protected readonly filtros: { valor: Filtro; texto: string }[] = [
-    { valor: 'TODAS', texto: 'Todas' },
-    { valor: 'APROBADA', texto: 'Aprobadas' },
-    { valor: 'RECHAZADA', texto: 'Rechazadas' },
-    { valor: 'EN_REVISION', texto: 'En revisión' },
-  ];
+  protected readonly pendientes = inject(AdminPendientes);
 
   constructor() {
-    if (this.sesion.token()) {
-      this.cargar();
-    }
-    this.destroyRef.onDestroy(() => this.liberarPdf());
+    // Al entrar (o al volver con la pestaña ya autenticada) se carga el número de la barra.
+    effect(() => {
+      if (this.sesion.token()) {
+        this.pendientes.actualizar();
+      }
+    });
   }
 
   protected entrar(token: string): void {
-    if (!token.trim()) {
-      return;
+    if (token.trim()) {
+      this.sesion.guardar(token.trim());
     }
-    this.sesion.guardar(token.trim());
-    this.cargar();
   }
 
   protected salir(): void {
     this.sesion.salir();
-    this.cerrarDetalle();
-    this.registros.set([]);
-    this.aviso.set(null);
-    this.error.set(null);
-  }
-
-  protected cargar(): void {
-    this.cargando.set(true);
-    this.error.set(null);
-    this.admin
-      .listar()
-      .pipe(
-        finalize(() => this.cargando.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: (registros) => this.registros.set(registros),
-        error: (error: unknown) => this.manejarError(error),
-      });
-  }
-
-  protected alternar(registro: ResumenJustificacion): void {
-    const abrir = this.abierta() !== registro.id;
-    this.cerrarDetalle();
-    if (!abrir) {
-      return;
-    }
-    this.abierta.set(registro.id);
-    if (registro.documentoDisponible) {
-      this.cargarPdf(registro.id);
-    }
-  }
-
-  protected aprobar(registro: ResumenJustificacion): void {
-    this.enviarRevision(registro, { decision: 'APROBADA' });
-  }
-
-  protected rechazar(registro: ResumenJustificacion): void {
-    const comentario = this.motivo().trim();
-    if (!comentario) {
-      this.errorMotivo.set('Escribe el motivo del rechazo.');
-      return;
-    }
-    this.enviarRevision(registro, { decision: 'RECHAZADA', comentario });
-  }
-
-  protected cancelarRechazo(): void {
-    this.rechazando.set(false);
-    this.motivo.set('');
-    this.errorMotivo.set(null);
-  }
-
-  protected borrar(registro: ResumenJustificacion): void {
-    this.admin
-      .eliminar(registro.id)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: () => {
-          this.registros.update((lista) => lista.filter((r) => r.id !== registro.id));
-          this.cerrarDetalle();
-          this.aviso.set(`Se borró la justificación de ${registro.alumno.nombreCompleto}.`);
-        },
-        error: (error: unknown) => this.manejarError(error),
-      });
-  }
-
-  protected borrarTodo(): void {
-    if (this.textoBorrarTodo() !== CONFIRMACION_BORRAR_TODO) {
-      return;
-    }
-    this.admin
-      .borrarTodo()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: ({ eliminadas }) => {
-          this.cerrarDetalle();
-          this.registros.set([]);
-          this.textoBorrarTodo.set('');
-          this.aviso.set(`Se borraron ${eliminadas} justificaciones. La base quedó vacía.`);
-        },
-        error: (error: unknown) => this.manejarError(error),
-      });
-  }
-
-  protected enviarAvisos(): void {
-    this.admin
-      .enviarAvisos()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: ({ correos, asignaturas }) => {
-          this.aviso.set(
-            correos
-              ? `Se enviaron ${correos} correo(s) a coordinación (${asignaturas} asignatura(s)).`
-              : 'No había avisos pendientes de licencias que ya empezaron.',
-          );
-          this.cargar();
-        },
-        error: (error: unknown) => this.manejarError(error),
-      });
-  }
-
-  protected rut(valor: string): string {
-    return formatearRut(valor);
-  }
-
-  protected fecha(valor: string): string {
-    return formatearFecha(valor);
-  }
-
-  protected fechaHora(iso: string): string {
-    return new Date(iso).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' });
-  }
-
-  protected carrera(codigo: string): string {
-    return nombreCarrera(codigo);
-  }
-
-  protected avisadas(registro: ResumenJustificacion): number {
-    return registro.asignaturas.filter((a) => a.avisada).length;
-  }
-
-  private enviarRevision(registro: ResumenJustificacion, revision: Revision): void {
-    this.guardandoRevision.set(true);
-    this.error.set(null);
-    this.admin
-      .revisar(registro.id, revision)
-      .pipe(
-        finalize(() => this.guardandoRevision.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: (actualizado) => {
-          this.registros.update((lista) =>
-            lista.map((r) => (r.id === actualizado.id ? actualizado : r)),
-          );
-          this.cerrarDetalle();
-          this.aviso.set(
-            revision.decision === 'APROBADA'
-              ? `Se aprobó la justificación de ${registro.alumno.nombreCompleto}. Se avisará a coordinación según las fechas de la licencia.`
-              : `Se rechazó la justificación de ${registro.alumno.nombreCompleto}. El motivo quedó guardado.`,
-          );
-        },
-        error: (error: unknown) => this.manejarError(error),
-      });
-  }
-
-  private cargarPdf(id: string): void {
-    this.cargandoPdf.set(true);
-    this.admin
-      .documento(id)
-      .pipe(
-        finalize(() => this.cargandoPdf.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: (blob) => {
-          if (this.abierta() !== id) {
-            return; // se cerró (o se abrió otra) mientras cargaba
-          }
-          this.liberarPdf();
-          // Se prepara al abrir el detalle para que "Ver certificado" sea un enlace normal
-          // (abrir una pestaña después de esperar la descarga lo bloquean los navegadores).
-          this.urlPdf = URL.createObjectURL(blob);
-          this.pdf.set(this.urlPdf);
-        },
-        error: (error: unknown) => {
-          if (error instanceof HttpErrorResponse && error.status === 403) {
-            this.manejarError(error);
-            return;
-          }
-          this.errorPdf.set('No pudimos cargar el certificado. Prueba con "Actualizar".');
-        },
-      });
-  }
-
-  private cerrarDetalle(): void {
-    this.abierta.set(null);
-    this.confirmandoBorrar.set(null);
-    this.cancelarRechazo();
-    this.errorPdf.set(null);
-    this.liberarPdf();
-  }
-
-  private liberarPdf(): void {
-    if (this.urlPdf) {
-      URL.revokeObjectURL(this.urlPdf);
-      this.urlPdf = null;
-    }
-    this.pdf.set(null);
-  }
-
-  protected tokenVencido(): void {
-    this.sesion.salir();
-    this.cerrarDetalle();
-    this.registros.set([]);
-    this.seccion.set('justificaciones');
-    this.error.set('Token inválido o vencido. Vuelve a ingresarlo.');
-  }
-
-  private manejarError(error: unknown): void {
-    if (error instanceof HttpErrorResponse && error.status === 403) {
-      this.tokenVencido();
-      return;
-    }
-    if (error instanceof HttpErrorResponse && error.status === 409) {
-      this.cerrarDetalle();
-      this.error.set('Esta justificación ya había sido revisada. Se actualizó la lista.');
-      this.cargar();
-      return;
-    }
-    this.error.set('No pudimos completar la acción. Revisa tu conexión e inténtalo de nuevo.');
+    this.pendientes.cantidad.set(0);
   }
 }
