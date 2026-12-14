@@ -15,6 +15,7 @@
     "start:prod": "node dist/backend/src/main",
     "sembrar:demo": "node -r ts-node/register/transpile-only scripts/sembrar-demo.ts",
     "banner:sincronizar": "node -r ts-node/register/transpile-only scripts/sincronizar-banner.ts",
+    "admin:clave": "node -r ts-node/register/transpile-only scripts/admin-clave.ts",
     "lint": "oxlint --type-aware src/ test/",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js",
     "test:watch": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --watch",

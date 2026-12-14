@@ -1,22 +1,60 @@
 @if (!sesion.token()) {
-  <main class="panel">
+  <main class="panel panel--ingreso">
     <header class="cabecera">
       <div>
         <p class="sello">EIC · UCN — uso interno</p>
         <h1 class="titulo">Panel de justificaciones</h1>
       </div>
     </header>
-    <form class="ingreso" (submit)="$event.preventDefault(); entrar(token.value)">
-      <label class="etiqueta" for="token">Token de administración</label>
-      <p class="ayuda">
-        En Render: justificaciones-eic → Environment → ADMIN_TOKEN. En Docker local:
-        <span class="mono">demo-local</span>.
-      </p>
-      <div class="fila">
-        <input #token id="token" class="campo" type="password" autocomplete="off" />
-        <button class="boton" type="submit">Entrar</button>
-      </div>
-      @if (sesion.motivoSalida(); as mensaje) {
+    <form
+      class="ingreso"
+      (submit)="$event.preventDefault(); entrar(usuario.value, clave.value)"
+      novalidate
+    >
+      <h2 class="ingreso__titulo">Iniciar sesión</h2>
+      <label class="ingreso__campo">
+        <span class="etiqueta">Usuario</span>
+        <input
+          #usuario
+          id="usuario"
+          class="campo"
+          autocomplete="username"
+          autocapitalize="none"
+          spellcheck="false"
+          [attr.aria-invalid]="!!errores()['usuario']"
+        />
+        @if (errores()['usuario']; as mensaje) {
+          <span class="error-campo">{{ mensaje }}</span>
+        }
+      </label>
+      <label class="ingreso__campo">
+        <span class="etiqueta">Contraseña</span>
+        <span class="ingreso__clave">
+          <input
+            #clave
+            id="clave"
+            class="campo"
+            [type]="verClave() ? 'text' : 'password'"
+            autocomplete="current-password"
+            [attr.aria-invalid]="!!errores()['clave']"
+          />
+          <button
+            type="button"
+            class="enlace ingreso__ver"
+            [attr.aria-pressed]="verClave()"
+            (click)="verClave.set(!verClave())"
+          >
+            {{ verClave() ? 'Ocultar' : 'Mostrar' }}
+          </button>
+        </span>
+        @if (errores()['clave']; as mensaje) {
+          <span class="error-campo">{{ mensaje }}</span>
+        }
+      </label>
+      <button class="boton" type="submit" [disabled]="entrando()">
+        {{ entrando() ? 'Entrando…' : 'Entrar' }}
+      </button>
+      @if (error() ?? sesion.motivoSalida(); as mensaje) {
         <p class="error" role="alert">{{ mensaje }}</p>
       }
     </form>
@@ -103,6 +141,8 @@
         </a>
       </nav>
 
+      <span class="barra__usuario" title="Sesión iniciada">{{ sesion.usuario() }}</span>
+      <button type="button" class="barra__accion" (click)="abrirCambioClave()">Cambiar contraseña</button>
       <button type="button" class="barra__salir" (click)="salir()">
         <svg
           width="18"
@@ -123,6 +163,78 @@
   </header>
 
   <main class="panel">
+    @if (aviso(); as mensaje) {
+      <p class="aviso aviso--cerrable" role="status">
+        {{ mensaje }}
+        <button type="button" class="enlace" aria-label="Cerrar aviso" (click)="aviso.set(null)">✕</button>
+      </p>
+    }
     <router-outlet />
   </main>
+
+  <!-- Cambiar contraseña: cierra las demás sesiones abiertas (p. ej. la de alguien que ya no debe entrar). -->
+  <dialog #dialogoClave class="modal" aria-labelledby="titulo-clave" (click)="$event.target === dialogoClave && cerrarCambioClave()">
+    <form
+      class="modal__cuerpo"
+      novalidate
+      (submit)="$event.preventDefault(); cambiarClave(actual.value, nueva.value, repetida.value)"
+    >
+      <header class="modal__cabecera">
+        <h2 id="titulo-clave" class="modal__titulo">Cambiar contraseña</h2>
+        <button type="button" class="modal__cerrar" aria-label="Cerrar" (click)="cerrarCambioClave()">✕</button>
+      </header>
+      <p class="ayuda">
+        Al cambiarla se cierran las sesiones abiertas en otros equipos. Úsalo, por ejemplo, cuando cambia la persona
+        a cargo: luego entrégale la nueva contraseña.
+      </p>
+        <label class="ingreso__campo">
+          <span class="etiqueta">Contraseña actual</span>
+          <input
+            #actual
+            class="campo"
+            type="password"
+            autocomplete="current-password"
+            [attr.aria-invalid]="!!erroresClave()['claveActual']"
+          />
+          @if (erroresClave()['claveActual']; as mensaje) {
+            <span class="error-campo">{{ mensaje }}</span>
+          }
+        </label>
+        <label class="ingreso__campo">
+          <span class="etiqueta">Nueva contraseña</span>
+          <input
+            #nueva
+            class="campo"
+            type="password"
+            autocomplete="new-password"
+            [attr.aria-invalid]="!!erroresClave()['claveNueva']"
+          />
+          @if (erroresClave()['claveNueva']; as mensaje) {
+            <span class="error-campo">{{ mensaje }}</span>
+          }
+        </label>
+        <label class="ingreso__campo">
+          <span class="etiqueta">Repite la nueva contraseña</span>
+          <input
+            #repetida
+            class="campo"
+            type="password"
+            autocomplete="new-password"
+            [attr.aria-invalid]="!!erroresClave()['repetida']"
+          />
+          @if (erroresClave()['repetida']; as mensaje) {
+            <span class="error-campo">{{ mensaje }}</span>
+          }
+        </label>
+      @if (errorClave(); as mensaje) {
+        <p class="error" role="alert">{{ mensaje }}</p>
+      }
+      <div class="modal__acciones">
+        <button type="button" class="boton boton--linea" (click)="cerrarCambioClave()">Cancelar</button>
+        <button type="submit" class="boton" [disabled]="cambiando()">
+          {{ cambiando() ? 'Guardando…' : 'Cambiar contraseña' }}
+        </button>
+      </div>
+    </form>
+  </dialog>
 }

@@ -15,6 +15,10 @@ import {
   ListaResumenSchema,
   type ResumenJustificacion,
   ResumenJustificacionSchema,
+  type CambioClave,
+  type InicioSesion,
+  type SesionAdmin,
+  SesionAdminSchema,
   type ResumenSincronizacion,
   ResumenSincronizacionSchema,
   type Revision,
@@ -27,6 +31,20 @@ import { API_URL } from '../../core/api-url';
 export class AdminService {
   private readonly http = inject(HttpClient);
   private readonly apiUrl = inject(API_URL);
+
+  /** Inicio de sesión del panel: devuelve el token que se envía después en cada petición. */
+  iniciarSesion(datos: InicioSesion): Observable<SesionAdmin> {
+    return this.http
+      .post<unknown>(`${this.apiUrl}/admin/sesion`, datos)
+      .pipe(map((respuesta) => SesionAdminSchema.parse(respuesta)));
+  }
+
+  /** Cambia la contraseña del panel; devuelve la sesión nueva (las anteriores dejan de valer). */
+  cambiarClave(datos: CambioClave): Observable<SesionAdmin> {
+    return this.http
+      .put<unknown>(`${this.apiUrl}/admin/sesion/clave`, datos)
+      .pipe(map((respuesta) => SesionAdminSchema.parse(respuesta)));
+  }
 
   listar(estado?: Estado): Observable<ResumenJustificacion[]> {
     return this.http

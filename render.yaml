@@ -17,8 +17,13 @@ services:
         fromDatabase:
           name: justificaciones-bd
           property: connectionString
-      # Token para las rutas /api/admin (revisión). Render lo genera; lo ves en Environment.
-      - key: ADMIN_TOKEN
+      # Panel /admin: usuario y hash de la contraseña (npm run admin:clave). El hash se ingresa en Environment.
+      - key: ADMIN_USUARIO
+        value: admin
+      - key: ADMIN_CLAVE_HASH
+        sync: false
+      # Firma las sesiones del panel. Render lo genera.
+      - key: SESION_SECRETO
         generateValue: true
       # Banner (malla de cada carrera) vía el proxy Argos de la universidad. El token se ingresa en Environment.
       - key: ARGOS_PROXY_URL

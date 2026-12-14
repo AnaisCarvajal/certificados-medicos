@@ -7,8 +7,17 @@ export interface Configuracion {
   puerto: number;
   /** Orígenes permitidos para CORS, separados por coma. */
   corsOrigenes: string[];
-  /** Token para las rutas /api/admin. Si no está definido, esas rutas quedan deshabilitadas. */
+  /** Token fijo opcional para /api/admin (automatizaciones, p. ej. un cron externo). Las personas inician sesión. */
   adminToken?: string;
+  /** Inicio de sesión del panel (/admin). */
+  admin: {
+    usuario: string;
+    /** Hash scrypt de la contraseña (npm run admin:clave). Sin él, no se puede iniciar sesión. */
+    claveHash?: string;
+    /** Secreto para firmar las sesiones. Sin él se inventa uno al arrancar (las sesiones no sobreviven reinicios). */
+    sesionSecreto?: string;
+    sesionHoras: number;
+  };
   /**
    * Carpeta con el frontend ya compilado (Angular). Si existe, el backend lo sirve en la misma URL
    * que la API (una sola imagen Docker, sin CORS). En desarrollo se deja vacío y se usa `ng serve`.
@@ -122,6 +131,12 @@ export function cargarConfiguracion(): Configuracion {
       .split(',')
       .map((o) => o.trim()),
     adminToken: texto('ADMIN_TOKEN'),
+    admin: {
+      usuario: texto('ADMIN_USUARIO') ?? 'admin',
+      claveHash: texto('ADMIN_CLAVE_HASH'),
+      sesionSecreto: texto('SESION_SECRETO'),
+      sesionHoras: numero('ADMIN_SESION_HORAS', 8),
+    },
     frontendDir: texto('FRONTEND_DIR'),
     db: {
       driver: bd,

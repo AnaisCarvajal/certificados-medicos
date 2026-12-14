@@ -2,36 +2,24 @@ import {
   CanActivate,
   ExecutionContext,
   ForbiddenException,
-  Inject,
   Injectable,
 } from '@nestjs/common';
-import { timingSafeEqual } from 'node:crypto';
 import type { Request } from 'express';
-import { CONFIGURACION, type Configuracion } from '../config/configuracion';
+import { AuthService } from '../auth/auth.service';
 
 /**
- * Protección mínima para las rutas de revisión: header `x-admin-token` igual a ADMIN_TOKEN.
- * Pensado para uso local; antes de producción conviene reemplazarlo por login institucional.
+ * Rutas de administración: header `x-admin-token` con el token de sesión que entrega el inicio de sesión
+ * (`POST /api/admin/sesion`), o con ADMIN_TOKEN si está configurado (solo para automatizaciones).
  */
 @Injectable()
 export class AdminGuard implements CanActivate {
-  constructor(@Inject(CONFIGURACION) private readonly config: Configuracion) {}
+  constructor(private readonly auth: AuthService) {}
 
-  canActivate(contexto: ExecutionContext): boolean {
-    const esperado = this.config.adminToken;
-    if (!esperado) {
-      throw new ForbiddenException(
-        'Las rutas de administración están deshabilitadas (falta ADMIN_TOKEN)',
-      );
+  async canActivate(contexto: ExecutionContext): Promise<boolean> {
+    const token = contexto.switchToHttp().getRequest<Request>().header('x-admin-token') ?? '';
+    if (token && (this.auth.esTokenDeServicio(token) || (await this.auth.sesion(token)))) {
+      return true;
     }
-    const recibido =
-      contexto.switchToHttp().getRequest<Request>().header('x-admin-token') ??
-      '';
-    const a = Buffer.from(recibido);
-    const b = Buffer.from(esperado);
-    if (a.length !== b.length || !timingSafeEqual(a, b)) {
-      throw new ForbiddenException('Token de administración inválido');
-    }
-    return true;
+    throw new ForbiddenException('Sesión inválida o vencida. Vuelve a iniciar sesión.');
   }
 }

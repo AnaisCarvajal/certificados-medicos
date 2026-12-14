@@ -17,7 +17,7 @@ describe('adminTokenInterceptor', () => {
     });
     http = TestBed.inject(HttpClient);
     backend = TestBed.inject(HttpTestingController);
-    TestBed.inject(AdminSesion).guardar('secreto');
+    TestBed.inject(AdminSesion).guardar({ token: 'secreto', usuario: 'admin', expira: Date.now() + 3_600_000 });
   });
 
   afterEach(() => {

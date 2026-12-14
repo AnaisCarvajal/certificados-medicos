@@ -135,7 +135,17 @@ El lector está detrás de una interfaz (`backend/src/verificacion/lector-docume
 En la misma URL del formulario, agregando `/admin` (por ejemplo `http://localhost:8080/admin` o `https://tu-app.onrender.com/admin`).
 Una barra superior separa las dos secciones, cada una con su propia URL (se puede recargar, volver atrás o guardar el enlace):
 `/admin/justificaciones` (con el número de las que esperan revisión) y `/admin/asignaturas`.
-Se entra con el `ADMIN_TOKEN` (en Docker local: `demo-local`; en Render: justificaciones-eic → Environment).
+Se entra con **usuario y contraseña**. Hay **una sola cuenta** (`admin`), guardada en la BD (tabla `administradores`),
+con la contraseña solo como hash scrypt.
+
+- **Primera vez:** con la tabla vacía, la cuenta se crea con `ADMIN_USUARIO` y `ADMIN_CLAVE_HASH` (en local, en
+  `backend/.env`, que no se sube a git; el hash se genera con `cd backend; npm.cmd run admin:clave`). Después esas
+  variables ya no se usan.
+- **Cambiar la contraseña:** en el panel, **Cambiar contraseña** (pide la actual). Cierra las sesiones abiertas en otros
+  equipos: sirve cuando cambia la persona a cargo (el jefe entra, la cambia y se la entrega a la siguiente).
+- **Si nadie recuerda la contraseña:** borrar la cuenta en la BD (`DELETE FROM administradores;`) y reiniciar el backend:
+  se vuelve a crear con `ADMIN_CLAVE_HASH` (genera uno nuevo con `npm.cmd run admin:clave -- --guardar`).
+- La sesión dura 8 horas (`ADMIN_SESION_HORAS`) y se firma con `SESION_SECRETO`. Tras 5 intentos fallidos, se bloquea 15 minutos.
 
 - Lista con contadores por estado (que sirven de filtro; abre en **En revisión**) y búsqueda por nombre, RUT o folio.
 - Pestaña **Asignaturas:** por carrera, con su semestre. **Sincronizar con Banner** trae la malla de cada carrera
@@ -182,7 +192,8 @@ Los códigos de Banner están en la columna `codigo_banner` de la tabla `carrera
 
 ## Para la persona que revisa (API)
 
-Requieren el header `x-admin-token: <ADMIN_TOKEN>`:
+Requieren el header `x-admin-token` con el token que entrega el inicio de sesión (`POST /api/admin/sesion` con
+`{ "usuario": "admin", "clave": "…" }`), o con `ADMIN_TOKEN` si se configuró (solo para automatizaciones):
 
 | Método | Ruta | Uso |
 | --- | --- | --- |

@@ -80,6 +80,39 @@ export function resumirJustificacion(registro: RegistroJustificacion): ResumenJu
   };
 }
 
+/** Body de `POST /api/admin/sesion` (inicio de sesión del panel). */
+export const InicioSesionSchema = z.object({
+  usuario: z.string({ error: 'Escribe tu usuario' }).trim().min(1, 'Escribe tu usuario').max(100),
+  clave: z.string({ error: 'Escribe tu contraseña' }).min(1, 'Escribe tu contraseña').max(200),
+});
+export type InicioSesion = z.infer<typeof InicioSesionSchema>;
+
+export const LARGO_MINIMO_CLAVE = 8;
+
+/** Body de `PUT /api/admin/sesion/clave` (cambiar la contraseña del panel). */
+export const CambioClaveSchema = z
+  .object({
+    claveActual: z.string({ error: 'Escribe la contraseña actual' }).min(1, 'Escribe la contraseña actual'),
+    claveNueva: z
+      .string({ error: 'Escribe la nueva contraseña' })
+      .min(LARGO_MINIMO_CLAVE, `Usa al menos ${LARGO_MINIMO_CLAVE} caracteres`)
+      .max(200),
+  })
+  .refine((d) => d.claveNueva !== d.claveActual, {
+    path: ['claveNueva'],
+    error: 'La nueva contraseña debe ser distinta de la actual',
+  });
+export type CambioClave = z.infer<typeof CambioClaveSchema>;
+
+/** Respuesta del inicio de sesión: el token va en `x-admin-token` en cada petición del panel. */
+export const SesionAdminSchema = z.object({
+  token: z.string(),
+  usuario: z.string(),
+  /** Vencimiento (ms desde 1970). */
+  expira: z.number(),
+});
+export type SesionAdmin = z.infer<typeof SesionAdminSchema>;
+
 /** Texto que hay que escribir para borrar TODAS las justificaciones (evita borrar por un clic accidental). */
 export const CONFIRMACION_BORRAR_TODO = 'BORRAR TODO';
 

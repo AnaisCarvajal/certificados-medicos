@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
+import { hashClave } from '../src/auth/clave';
 import {
   CONFIRMACION_BORRAR_TODO,
   ListaAsignaturasSchema,
@@ -52,6 +53,10 @@ describe('Justificaciones (e2e)', () => {
       DB_DRIVER: 'memoria',
       NOTIFICACIONES_HABILITADAS: 'false',
       ADMIN_TOKEN: 'token-de-prueba',
+      // Inicio de sesión del panel: usuario "admin" con la contraseña "clave-de-prueba".
+      ADMIN_USUARIO: 'admin',
+      ADMIN_CLAVE_HASH: await hashClave('clave-de-prueba'),
+      SESION_SECRETO: 'secreto-de-prueba',
       // Sin acceso a Banner en los tests (aunque la terminal lo tenga configurado).
       ARGOS_PROXY_URL: '',
       ARGOS_PROXY_TOKEN: '',
@@ -469,6 +474,66 @@ describe('Justificaciones (e2e)', () => {
         ],
       });
       await admin('delete', '/asignaturas/DCSP-00210').expect(204);
+    });
+  });
+
+  // Al final: el último caso bloquea la IP de los tests por 15 minutos.
+  describe('inicio de sesión del panel', () => {
+    const login = (usuario: string, clave: string) =>
+      request(app.getHttpServer()).post('/api/admin/sesion').send({ usuario, clave });
+
+    it('rechaza usuario o contraseña incorrectos sin decir cuál falló', async () => {
+      const malaClave = await login('admin', 'otra-clave').expect(401);
+      const malUsuario = await login('otro', 'clave-de-prueba').expect(401);
+      expect(malaClave.body.message).toBe('Usuario o contraseña incorrectos');
+      expect(malUsuario.body.message).toBe(malaClave.body.message);
+      await login('', '').expect(400);
+    });
+
+    it('con la contraseña correcta entrega un token que abre el panel', async () => {
+      const { body } = await login(' ADMIN ', 'clave-de-prueba').expect(200);
+      expect(body).toMatchObject({ usuario: 'admin', token: expect.any(String) });
+      expect(body.expira).toBeGreaterThan(Date.now());
+      expect(JSON.stringify(body)).not.toContain('clave-de-prueba');
+
+      const conToken = (ruta: string, token: string) =>
+        request(app.getHttpServer()).get(ruta).set('x-admin-token', token);
+      await conToken('/api/admin/panel/justificaciones', body.token).expect(200);
+      expect((await conToken('/api/admin/sesion', body.token).expect(200)).body).toEqual({ usuario: 'admin' });
+      // Un token alterado o inventado no sirve.
+      await conToken('/api/admin/panel/justificaciones', `${body.token}x`).expect(403);
+      await conToken('/api/admin/panel/justificaciones', 'inventado').expect(403);
+    });
+
+    it('cambia la contraseña desde el panel y cierra las demás sesiones abiertas', async () => {
+      const cambiar = (token: string, cuerpo: object) =>
+        request(app.getHttpServer()).put('/api/admin/sesion/clave').set('x-admin-token', token).send(cuerpo);
+      const panel = (token: string) =>
+        request(app.getHttpServer()).get('/api/admin/panel/justificaciones').set('x-admin-token', token);
+
+      const secretaria = (await login('admin', 'clave-de-prueba').expect(200)).body.token;
+      const jefe = (await login('admin', 'clave-de-prueba').expect(200)).body.token;
+
+      await cambiar(jefe, { claveActual: 'clave-de-prueba', claveNueva: 'corta' }).expect(400);
+      const malaActual = await cambiar(jefe, { claveActual: 'otra', claveNueva: 'nueva-clave-2026' }).expect(400);
+      expect(malaActual.body.errores).toEqual({ claveActual: 'La contraseña actual no es correcta' });
+      await cambiar('', { claveActual: 'clave-de-prueba', claveNueva: 'nueva-clave-2026' }).expect(403);
+
+      const { body } = await cambiar(jefe, { claveActual: 'clave-de-prueba', claveNueva: 'nueva-clave-2026' }).expect(200);
+      // Quien la cambió sigue dentro con la sesión nueva; las sesiones anteriores (en cualquier equipo) ya no sirven.
+      await panel(body.token).expect(200);
+      await panel(jefe).expect(403);
+      await panel(secretaria).expect(403);
+      await login('admin', 'clave-de-prueba').expect(401);
+      await login('admin', 'nueva-clave-2026').expect(200);
+    });
+
+    it('tras 5 intentos fallidos bloquea, aunque después se escriba la contraseña correcta', async () => {
+      for (let i = 0; i < 5; i++) {
+        await login('admin', `mala-${i}`).expect(401);
+      }
+      const bloqueado = await login('admin', 'clave-de-prueba').expect(429);
+      expect(bloqueado.body.message).toContain('Demasiados intentos');
     });
   });
 });

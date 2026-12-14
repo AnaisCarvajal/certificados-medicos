@@ -37,8 +37,8 @@ services:
     build:
       context: .
       target: backend
-    # Acceso a Banner (ARGOS_PROXY_URL y ARGOS_PROXY_TOKEN) desde backend/.env, que no se sube a git.
-    # Lo demás de ese archivo lo reemplaza `environment` de aquí abajo (BD, correo y token del panel).
+    # Secretos desde backend/.env, que no se sube a git: acceso a Banner (ARGOS_PROXY_URL/TOKEN) e inicio de
+    # sesión del panel (ADMIN_USUARIO, ADMIN_CLAVE_HASH, SESION_SECRETO). `environment` reemplaza lo demás (BD, correo).
     env_file:
       - path: ./backend/.env
         required: false
@@ -47,7 +47,6 @@ services:
     environment:
       DB_DRIVER: postgres
       DATABASE_URL: postgres://justificaciones:justificaciones@bd:5432/justificaciones
-      ADMIN_TOKEN: demo-local
       SMTP_HOST: correo
       SMTP_PORT: "1025"
       MAIL_FROM: Justificaciones EIC <no-responder@localhost>

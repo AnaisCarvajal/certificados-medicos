@@ -5,3 +5,6 @@ db.json.tmp
 asignaturas.db.json
 asignaturas.db.json.tmp
 outbox/
+# Cuenta del panel (hash de la contraseña) con DB_DRIVER=json
+administrador.db.json
+administrador.db.json.tmp

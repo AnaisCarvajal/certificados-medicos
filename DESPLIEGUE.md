@@ -32,7 +32,7 @@ La primera vez tarda unos minutos (descarga e instala todo). Cuando veas `Nest a
 - Detener: `Ctrl + C` en esa ventana, o `docker compose down`. Uno solo: `docker compose stop frontend`.
 - Reconstruir solo lo que cambiaste: `docker compose up -d --build frontend` (o `backend`).
 - Borrar también los datos de la BD: `docker compose down -v`.
-- Token del panel `/admin`: `demo-local`.
+- Panel `/admin`: usuario `admin` y la contraseña cuyo hash está en `backend/.env` (`npm run admin:clave -- --guardar`).
 
 ### Desarrollo con cambios al instante (sin reconstruir)
 
@@ -42,7 +42,7 @@ Deja en Docker lo que no estás tocando y corre con npm lo que sí. `npm start` 
 
 ```powershell
 docker compose up -d bd correo backend
-cd frontend; npm start                  # http://localhost:4200 (y /admin con demo-local)
+cd frontend; npm start                  # http://localhost:4200 (y /admin con usuario y contraseña)
 ```
 
 `npm start` reenvía `/api` a `localhost:3000`, que es el contenedor `backend`.
@@ -128,7 +128,9 @@ git push
 
 Cada vez que hagas `git push` a `main`, Render vuelve a construir y publicar solo.
 
-**Tu token de administración:** en Render, abre la app → **Environment** → `ADMIN_TOKEN` (Render lo generó solo).
+**Acceso al panel:** genera el hash de la contraseña inicial en tu computador (`cd backend; npm.cmd run admin:clave`)
+y pégalo en Render → **Environment** → `ADMIN_CLAVE_HASH`. El usuario es `admin`. Al primer arranque la cuenta queda
+en la BD; después la contraseña se cambia desde el panel (**Cambiar contraseña**).
 
 ## 4. Correos reales (opcional, recomendado para la demo)
 
@@ -158,7 +160,7 @@ conservando lo editado: un coordinador/a por cada correo distinto.
   ```powershell
   Invoke-RestMethod -Method Post `
     -Uri "https://justificaciones-eic.onrender.com/api/admin/notificaciones/enviar" `
-    -Headers @{ "x-admin-token" = "TU_ADMIN_TOKEN" }
+    -Headers @{ "x-admin-token" = "TU_ADMIN_TOKEN" }   # ADMIN_TOKEN: agrégalo en Environment para esto
   ```
 
   Las licencias que están **en curso** se avisan solas apenas se aprueban.

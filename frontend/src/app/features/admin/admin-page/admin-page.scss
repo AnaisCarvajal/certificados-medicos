@@ -1,4 +1,83 @@
-/* Contenedor del panel: barra superior con las secciones. Lo común está en ../admin-comun.scss. */
+/* Contenedor del panel: inicio de sesión y barra superior con las secciones. Lo común está en ../admin-comun.scss. */
+
+/* ── Inicio de sesión: título y formulario centrados en la pantalla ── */
+.panel--ingreso {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding-top: 24px;
+  padding-bottom: 24px;
+
+  .cabecera {
+    justify-content: center;
+    width: 100%;
+    max-width: 380px;
+    text-align: center;
+  }
+}
+
+.ingreso {
+  width: 100%;
+  gap: 16px;
+  max-width: 380px;
+  padding: 24px;
+  border-top: 4px solid var(--accent);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.06);
+
+  .boton {
+    width: 100%;
+  }
+
+  .error {
+    margin: 0;
+  }
+}
+
+.ingreso__titulo {
+  margin: 0;
+  font-size: 20px;
+}
+
+.ingreso__campo {
+  display: grid;
+  gap: 6px;
+
+  .campo {
+    width: 100%;
+  }
+}
+
+/* Contraseña con el botón "Mostrar" dentro del campo. */
+.ingreso__clave {
+  position: relative;
+  display: block;
+
+  .campo {
+    padding-right: 84px;
+  }
+}
+
+.ingreso__ver {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  font-size: 14px;
+}
+
+.error-campo {
+  font-size: 14px;
+  color: var(--danger);
+}
+
+[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
 
 .barra {
   position: sticky;
@@ -84,11 +163,17 @@
   text-align: center;
 }
 
+.barra__usuario {
+  align-self: center;
+  margin-left: auto;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
 .barra__salir {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-left: auto;
   padding: 0 4px;
   border: 0;
   background: none;
@@ -123,5 +208,109 @@
     flex: 1;
     justify-content: center;
     min-height: 44px;
+  }
+}
+
+/* Acciones de la cuenta en la barra (Cambiar contraseña). */
+.barra__accion {
+  align-self: center;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--ghost-hover);
+  }
+}
+
+.aviso--cerrable {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 8px;
+
+  .enlace {
+    padding: 0;
+    text-decoration: none;
+  }
+}
+
+/* ── Modal "Cambiar contraseña" (<dialog>) ───────────────── */
+.modal {
+  width: min(440px, calc(100vw - 32px));
+  padding: 0;
+  border: 0;
+  border-top: 5px solid var(--accent);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 0.25);
+
+  &::backdrop {
+    background: rgb(20 28 22 / 0.45);
+  }
+}
+
+.modal__cuerpo {
+  display: grid;
+  gap: 14px;
+  padding: 20px 24px 24px;
+
+  .error {
+    margin: 0;
+  }
+}
+
+.modal__cabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.modal__titulo {
+  margin: 0;
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.modal__cerrar {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--ghost-hover);
+    color: var(--text);
+  }
+}
+
+.modal__acciones {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (max-width: 720px) {
+  .barra__usuario {
+    display: none;
+  }
+
+  .barra__accion {
+    margin-left: auto;
   }
 }
