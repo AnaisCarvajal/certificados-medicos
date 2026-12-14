@@ -23,20 +23,28 @@ export interface Configuracion {
     /** true para bases administradas a las que se conecta desde fuera de su red. */
     ssl: boolean;
   };
+  /** Catálogo (carreras, coordinadores y asignaturas): en la misma BD que las justificaciones. */
   asignaturas: {
-    /**
-     * "bd" (por defecto): editables desde /admin, en la misma BD que las justificaciones.
-     * "api": API institucional externa (solo lectura).
-     */
-    fuente: 'bd' | 'api';
     /** Lista inicial (versionada) de asignaturas con que se llena el catálogo la primera vez. */
     archivo: string;
     /** Lista inicial (versionada) de carreras. */
     archivoCarreras: string;
     /** Con DB_DRIVER=json: archivo donde se guardan las asignaturas editadas. */
     archivoBd: string;
-    apiUrl?: string;
-    apiToken?: string;
+  };
+  /**
+   * Banner (a través del proxy Argos de la universidad): de ahí se trae la malla de cada carrera.
+   * Sin URL y token, la sincronización queda deshabilitada (el resto de la app funciona igual).
+   */
+  banner: {
+    url?: string;
+    token?: string;
+    /** Tiempo máximo por consulta (las mallas grandes pueden tardar). */
+    timeoutMs: number;
+    /** Cuántas versiones de malla (catálogos) se traen, las más recientes: cubren a los estudiantes actuales. */
+    catalogos: number;
+    /** false: solo asignaturas obligatorias; true: también electivas y formación general. */
+    incluirElectivas: boolean;
   };
   documentos: {
     /** "carpeta" (disco local) | "postgres" (tabla `documentos`). Por defecto sigue a DB_DRIVER. */
@@ -122,13 +130,16 @@ export function cargarConfiguracion(): Configuracion {
       ssl: booleano('DATABASE_SSL', false),
     },
     asignaturas: {
-      // Cualquier otro valor (incluido el antiguo "archivo") usa el catálogo editable.
-      fuente: texto('ASIGNATURAS_FUENTE') === 'api' ? 'api' : 'bd',
       archivo: texto('ASIGNATURAS_FILE') ?? 'data/asignaturas.json',
       archivoCarreras: texto('CARRERAS_FILE') ?? 'data/carreras.json',
       archivoBd: texto('ASIGNATURAS_BD_FILE') ?? 'data/asignaturas.db.json',
-      apiUrl: texto('ASIGNATURAS_API_URL'),
-      apiToken: texto('ASIGNATURAS_API_TOKEN'),
+    },
+    banner: {
+      url: texto('ARGOS_PROXY_URL'),
+      token: texto('ARGOS_PROXY_TOKEN'),
+      timeoutMs: numero('ARGOS_TIMEOUT_MS', 120_000),
+      catalogos: numero('BANNER_CATALOGOS', 2),
+      incluirElectivas: booleano('BANNER_INCLUIR_ELECTIVAS', false),
     },
     documentos: {
       driver:

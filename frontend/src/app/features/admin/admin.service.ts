@@ -15,6 +15,8 @@ import {
   ListaResumenSchema,
   type ResumenJustificacion,
   ResumenJustificacionSchema,
+  type ResumenSincronizacion,
+  ResumenSincronizacionSchema,
   type Revision,
 } from '@shared';
 import { Observable, map } from 'rxjs';
@@ -70,14 +72,14 @@ export class AdminService {
       .pipe(map((respuesta) => AsignaturaAdminSchema.parse(respuesta)));
   }
 
-  actualizarAsignatura(nrc: string, cambios: AsignaturaEdicion): Observable<AsignaturaAdmin> {
+  actualizarAsignatura(codigo: string, cambios: AsignaturaEdicion): Observable<AsignaturaAdmin> {
     return this.http
-      .put<unknown>(`${this.apiUrl}/admin/asignaturas/${nrc}`, cambios)
+      .put<unknown>(`${this.apiUrl}/admin/asignaturas/${codigo}`, cambios)
       .pipe(map((respuesta) => AsignaturaAdminSchema.parse(respuesta)));
   }
 
-  eliminarAsignatura(nrc: string): Observable<void> {
-    return this.http.delete<void>(`${this.apiUrl}/admin/asignaturas/${nrc}`);
+  eliminarAsignatura(codigo: string): Observable<void> {
+    return this.http.delete<void>(`${this.apiUrl}/admin/asignaturas/${codigo}`);
   }
 
   /** Coordinadores/as con cuántas asignaturas tiene cada uno/a. */
@@ -103,9 +105,21 @@ export class AdminService {
     return this.http.delete<void>(`${this.apiUrl}/admin/coordinadores/${id}`);
   }
 
+  /** ¿El backend tiene acceso a Banner (ARGOS_PROXY_URL y token)? */
+  estadoBanner(): Observable<{ configurado: boolean }> {
+    return this.http.get<{ configurado: boolean }>(`${this.apiUrl}/admin/banner`);
+  }
+
+  /** Trae de Banner la malla de cada carrera (puede tardar un minuto). */
+  sincronizarBanner(): Observable<ResumenSincronizacion> {
+    return this.http
+      .post<unknown>(`${this.apiUrl}/admin/banner/sincronizar`, {})
+      .pipe(map((respuesta) => ResumenSincronizacionSchema.parse(respuesta)));
+  }
+
   /** Envía ya los avisos pendientes de licencias que empezaron (sin esperar las 08:00). */
-  enviarAvisos(): Observable<{ correos: number; asignaturas: number }> {
-    return this.http.post<{ correos: number; asignaturas: number }>(
+  enviarAvisos(): Observable<{ correos: number; asignaturas: number; sinCoordinador: number }> {
+    return this.http.post<{ correos: number; asignaturas: number; sinCoordinador: number }>(
       `${this.apiUrl}/admin/notificaciones/enviar`,
       {},
     );

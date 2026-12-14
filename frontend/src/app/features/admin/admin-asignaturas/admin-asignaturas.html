@@ -20,10 +20,38 @@
   }
 </nav>
 
-<p class="ayuda">
-  Son las asignaturas que ve el estudiante de {{ nombreCarrera() }} en el formulario. El correo se usa
-  solo para avisar a coordinación: no se muestra en el formulario.
-</p>
+<div class="banner">
+  <p class="ayuda">
+    Las asignaturas vienen de la <strong>malla de Banner</strong> de cada carrera. Aquí se les asigna su
+    coordinador/a: el correo solo se usa para avisar a coordinación y no se muestra en el formulario.
+  </p>
+  @if (bannerConfigurado()) {
+    <button
+      type="button"
+      class="boton boton--linea boton--con-icono"
+      [disabled]="sincronizando()"
+      (click)="sincronizar()"
+    >
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        [class.girando]="sincronizando()"
+      >
+        <path d="M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M21 4v5h-5M3 20v-5h5" />
+      </svg>
+      {{ sincronizando() ? 'Sincronizando… (puede tardar un minuto)' : 'Sincronizar con Banner' }}
+    </button>
+  } @else {
+    <p class="tenue">Banner no está configurado en el backend (ARGOS_PROXY_URL y ARGOS_PROXY_TOKEN).</p>
+  }
+</div>
 
 @if (aviso(); as mensaje) {
   <p class="aviso" role="status">{{ mensaje }}</p>
@@ -42,12 +70,23 @@
     #buscador
     type="search"
     class="campo campo--buscar"
-    placeholder="Buscar por NRC, nombre o coordinador/a"
+    placeholder="Buscar por código, nombre o coordinador/a"
     aria-label="Buscar asignaturas"
     [value]="busqueda()"
     (input)="buscar(buscador.value)"
   />
-  <button type="button" class="boton boton--con-icono" (click)="nueva()">
+  @if (sinCoordinadorEnCarrera() || soloSinCoordinador()) {
+    <button
+      type="button"
+      class="filtro-pendientes"
+      [class.filtro-pendientes--activo]="soloSinCoordinador()"
+      [attr.aria-pressed]="soloSinCoordinador()"
+      (click)="alternarSinCoordinador()"
+    >
+      Sin coordinador/a <span class="insignia-pendientes">{{ sinCoordinadorEnCarrera() }}</span>
+    </button>
+  }
+  <button type="button" class="boton boton--con-icono boton--agregar" (click)="nueva()">
     <svg
       width="18"
       height="18"
@@ -68,20 +107,28 @@
   <table class="tabla">
     <thead>
       <tr>
-        <th scope="col">NRC</th>
+        <th scope="col">Código</th>
         <th scope="col">Asignatura</th>
+        <th scope="col">Semestre</th>
         <th scope="col">Coordinador/a</th>
         <th scope="col"><span class="solo-lector">Acciones</span></th>
       </tr>
     </thead>
     <tbody>
-      @for (a of visibles(); track a.nrc) {
-        <tr class="registro" [class.registro--editando]="editando() === a.nrc">
-          <td data-label="NRC" class="mono">{{ a.nrc }}</td>
+      @for (a of visibles(); track a.codigo) {
+        <tr class="registro" [class.registro--editando]="editando() === a.codigo">
+          <td data-label="Código" class="mono">{{ a.codigo }}</td>
           <td data-label="Asignatura">{{ a.nombre }}</td>
+          <td data-label="Semestre" class="tenue">
+            {{ semestre(a) === null ? '—' : semestre(a) }}
+          </td>
           <td data-label="Coordinador/a">
-            {{ a.coordinador }}
-            <span class="correo tenue">{{ a.coordinadorEmail }}</span>
+            @if (a.coordinador) {
+              {{ a.coordinador }}
+              <span class="correo tenue">{{ a.coordinadorEmail }}</span>
+            } @else {
+              <button type="button" class="sin-asignar" (click)="editar(a)">Asignar coordinador/a</button>
+            }
           </td>
           <td class="acciones">
             <button type="button" class="enlace" (click)="editar(a)">Editar</button>
@@ -101,7 +148,9 @@
   />
 } @else if (!cargando()) {
   <p class="vacio">
-    @if (busqueda().trim()) {
+    @if (soloSinCoordinador() && !busqueda().trim()) {
+      Todas las asignaturas de {{ nombreCarrera() }} tienen coordinador/a.
+    } @else if (busqueda().trim()) {
       Ninguna asignatura de {{ nombreCarrera() }} coincide con «{{ busqueda().trim() }}».
     } @else {
       Aún no hay asignaturas para {{ nombreCarrera() }}.
@@ -120,8 +169,8 @@
   <form class="ficha" (submit)="$event.preventDefault(); guardar()" novalidate>
     <header class="modal__cabecera">
       <h2 id="titulo-modal" class="modal__titulo">
-        @if (editando(); as nrc) {
-          Editar asignatura NRC {{ nrc }}
+        @if (editando(); as codigo) {
+          Editar asignatura {{ codigo }}
         } @else {
           Agregar asignatura a {{ nombreCarrera() }}
         }
@@ -146,22 +195,22 @@
     }
     <div class="ficha__campos">
       <label class="ficha__campo">
-        <span class="etiqueta">NRC</span>
+        <span class="etiqueta">Código</span>
         <input
-          #nrc
-          class="campo mono"
-          inputmode="numeric"
-          maxlength="5"
+          #codigo
+          class="campo mono campo--mayusculas"
+          maxlength="20"
+          placeholder="DCCL-07003"
           autocomplete="off"
-          [value]="datos().nrc"
+          [value]="datos().codigo"
           [disabled]="!!editando()"
-          [attr.aria-invalid]="!!errores().nrc"
-          (input)="escribir('nrc', nrc.value)"
+          [attr.aria-invalid]="!!errores().codigo"
+          (input)="escribir('codigo', codigo.value)"
         />
         @if (editando()) {
-          <span class="tenue">El NRC no se cambia: si es otro, agrega una asignatura nueva.</span>
+          <span class="tenue">El código no se cambia: si es otro, agrega una asignatura nueva.</span>
         }
-        @if (errores().nrc; as mensaje) {
+        @if (errores().codigo; as mensaje) {
           <span class="error-campo">{{ mensaje }}</span>
         }
       </label>
@@ -188,7 +237,7 @@
           [attr.aria-invalid]="!!errores().coordinadorId"
           (change)="escribir('coordinadorId', coordinador.value)"
         >
-          <option value="" disabled [selected]="!datos().coordinadorId">Elige un coordinador/a</option>
+          <option value="" [selected]="!datos().coordinadorId">Sin coordinador/a (asignar después)</option>
           @for (c of coordinadores(); track c.id) {
             <option [value]="c.id" [selected]="c.id === datos().coordinadorId">
               {{ c.nombre }} — {{ c.correo }}
@@ -272,7 +321,7 @@
       </div>
       <h2 id="titulo-confirmar" class="modal__titulo">¿Eliminar esta asignatura?</h2>
       <p id="texto-confirmar" class="confirmacion__texto">
-        <strong>{{ a.nombre }}</strong> (NRC {{ a.nrc }}) dejará de aparecer en el formulario de
+        <strong>{{ a.nombre }}</strong> ({{ a.codigo }}) dejará de aparecer en el formulario de
         {{ nombreCarrera() }}. Las justificaciones ya enviadas no se ven afectadas.
       </p>
       <div class="confirmacion__acciones">

@@ -240,11 +240,14 @@ export class AdminJustificaciones {
       .enviarAvisos()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: ({ correos, asignaturas }) => {
+        next: ({ correos, asignaturas, sinCoordinador }) => {
           this.aviso.set(
-            correos
+            (correos
               ? `Se enviaron ${correos} correo(s) a coordinación (${asignaturas} asignatura(s)).`
-              : 'No había avisos pendientes de licencias que ya empezaron.',
+              : 'No había avisos pendientes de licencias que ya empezaron.') +
+              (sinCoordinador
+                ? ` ${sinCoordinador} aviso(s) esperan que la asignatura tenga coordinador/a (Asignaturas → Sin coordinador/a).`
+                : ''),
           );
           this.cargar();
         },

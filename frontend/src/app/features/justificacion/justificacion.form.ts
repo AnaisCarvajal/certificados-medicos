@@ -24,7 +24,7 @@ export function createJustificacionForm(fb: NonNullableFormBuilder) {
        * FormArray: una lista que crece y se achica (un control por asignatura agregada).
        * El validador va en el ARRAY completo (mínimo 1, sin repetidas), no en cada elemento.
        */
-      nrcs: fb.array<string>([], campo('nrcs')),
+      codigos: fb.array<string>([], campo('codigos')),
       nombreProfesional: ['', campo('nombreProfesional')],
       fechaDesde: ['', campo('fechaDesde')],
       fechaHasta: ['', campo('fechaHasta')],

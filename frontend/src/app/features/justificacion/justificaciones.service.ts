@@ -25,7 +25,7 @@ export class JustificacionesService {
 
   /**
    * Envía los datos ya validados/normalizados por `JustificacionSchema` y el certificado en PDF.
-   * En multipart todo viaja como texto: una lista se envía repitiendo el campo (`nrcs=41210&nrcs=41211`)
+   * En multipart todo viaja como texto: una lista se envía repitiendo el campo (`codigos=41210&codigos=41211`)
    * y las casillas como "true". El backend lo vuelve a convertir con `MultipartPipe`.
    */
   enviar(datos: JustificacionDatos, documento: File): Observable<ResultadoJustificacion> {

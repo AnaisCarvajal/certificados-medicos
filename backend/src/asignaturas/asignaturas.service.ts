@@ -1,13 +1,11 @@
 import {
   BadRequestException,
   ConflictException,
-  Inject,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { CONFIGURACION, type Configuracion } from '../config/configuracion';
 import {
   type Asignatura,
   type AsignaturaAdmin,
@@ -24,21 +22,19 @@ import {
   CatalogoRepositorio,
   type DatosCatalogo,
 } from './catalogo.repositorio';
-import { FuenteAsignaturas } from './fuente-asignaturas';
 
 const errorDeCampos = (errores: Record<string, string>) =>
   new BadRequestException({ message: 'Revisa los datos', errores });
+
+const porNombre = (a: { nombre: string; codigo: string }, b: { nombre: string; codigo: string }) =>
+  a.nombre.localeCompare(b.nombre, 'es') || a.codigo.localeCompare(b.codigo);
 
 /** Catálogo académico: carreras (solo lectura), coordinadores/as y asignaturas. */
 @Injectable()
 export class AsignaturasService {
   private readonly logger = new Logger(AsignaturasService.name);
 
-  constructor(
-    @Inject(CONFIGURACION) private readonly config: Configuracion,
-    private readonly fuente: FuenteAsignaturas,
-    private readonly repositorio: CatalogoRepositorio,
-  ) {}
+  constructor(private readonly repositorio: CatalogoRepositorio) {}
 
   // ── Carreras ───────────────────────────────────────────────────────────────────────────
 
@@ -59,52 +55,70 @@ export class AsignaturasService {
 
   /** Lista para el formulario: sin correos, ordenada por nombre. */
   async listarPublicas(): Promise<Asignatura[]> {
-    return (await this.fuente.listar())
-      .map(({ nrc, nombre, coordinador, carrera }) => ({ nrc, nombre, coordinador, carrera }))
-      .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es') || a.nrc.localeCompare(b.nrc));
+    return (await this.listarCatalogo())
+      .map(({ codigo, nombre, coordinador, carreras }) => ({ codigo, nombre, coordinador, carreras }))
+      .sort(porNombre);
   }
 
   /** Con el nombre y correo vigentes de cada coordinador/a (para validar envíos y avisar). */
-  listarCatalogo(): Promise<AsignaturaCatalogo[]> {
-    return this.fuente.listar();
+  async listarCatalogo(): Promise<AsignaturaCatalogo[]> {
+    return (await this.listarAsignaturasAdmin()).map(({ coordinadorId: _id, ...a }) => a);
   }
 
-  async buscarPorNrc(nrc: string): Promise<AsignaturaCatalogo | undefined> {
-    return (await this.fuente.listar()).find((asignatura) => asignatura.nrc === nrc);
+  async buscarPorCodigo(codigo: string): Promise<AsignaturaCatalogo | undefined> {
+    return (await this.listarCatalogo()).find((asignatura) => asignatura.codigo === codigo);
   }
 
   // ── Panel: asignaturas ─────────────────────────────────────────────────────────────────
 
   async listarAsignaturasAdmin(): Promise<AsignaturaAdmin[]> {
-    const datos = await this.datosEditables();
+    const datos = await this.repositorio.leer();
     const porId = new Map(datos.coordinadores.map((c) => [c.id, c]));
-    return datos.asignaturas.map((a) => this.resolver(a, porId.get(a.coordinadorId)));
+    return datos.asignaturas
+      .map((a) => this.resolver(a, a.coordinadorId ? porId.get(a.coordinadorId) : undefined))
+      .sort(porNombre);
   }
 
   async crearAsignatura(entrada: AsignaturaEntrada): Promise<AsignaturaAdmin> {
-    const datos = await this.datosEditables();
-    const existente = datos.asignaturas.find((a) => a.nrc === entrada.nrc);
+    const datos = await this.repositorio.leer();
+    const existente = datos.asignaturas.find((a) => a.codigo === entrada.codigo);
     if (existente) {
       throw new ConflictException({
         message: 'Revisa los datos de la asignatura',
-        errores: { nrc: `El NRC ${entrada.nrc} ya existe (${existente.nombre})` },
+        errores: { codigo: `El código ${entrada.codigo} ya existe (${existente.nombre})` },
       });
     }
     const coordinador = this.validarReferencias(datos, entrada);
-    await this.repositorio.guardarAsignatura(entrada);
-    this.logger.log(`Asignatura ${entrada.nrc} creada desde el panel`);
-    return this.resolver(entrada, coordinador);
+    const asignatura: AsignaturaRegistro = {
+      codigo: entrada.codigo,
+      nombre: entrada.nombre,
+      coordinadorId: entrada.coordinadorId,
+      carreras: entrada.carreras.map((carrera) => ({ carrera, semestre: null })),
+    };
+    await this.repositorio.guardarAsignaturas([asignatura]);
+    this.logger.log(`Asignatura ${entrada.codigo} creada desde el panel`);
+    return this.resolver(asignatura, coordinador);
   }
 
-  async actualizarAsignatura(nrc: string, cambios: AsignaturaEdicion): Promise<AsignaturaAdmin> {
-    const datos = await this.datosEditables();
-    if (!datos.asignaturas.some((a) => a.nrc === nrc)) {
+  async actualizarAsignatura(codigo: string, cambios: AsignaturaEdicion): Promise<AsignaturaAdmin> {
+    const datos = await this.repositorio.leer();
+    const actual = datos.asignaturas.find((a) => a.codigo === codigo);
+    if (!actual) {
       throw new NotFoundException('Asignatura no encontrada');
     }
     const coordinador = this.validarReferencias(datos, cambios);
-    const asignatura: AsignaturaRegistro = { ...cambios, nrc };
-    await this.repositorio.guardarAsignatura(asignatura);
-    this.logger.log(`Asignatura ${nrc} actualizada desde el panel`);
+    const asignatura: AsignaturaRegistro = {
+      codigo,
+      nombre: cambios.nombre,
+      coordinadorId: cambios.coordinadorId,
+      // Se conserva el semestre que trajo Banner para las carreras que se mantienen.
+      carreras: cambios.carreras.map((carrera) => ({
+        carrera,
+        semestre: actual.carreras.find((c) => c.carrera === carrera)?.semestre ?? null,
+      })),
+    };
+    await this.repositorio.guardarAsignaturas([asignatura]);
+    this.logger.log(`Asignatura ${codigo} actualizada desde el panel`);
     return this.resolver(asignatura, coordinador);
   }
 
@@ -112,12 +126,11 @@ export class AsignaturasService {
    * Las justificaciones ya enviadas guardan su propia copia de la asignatura,
    * así que borrarla del catálogo no las afecta (solo deja de aparecer en el formulario).
    */
-  async eliminarAsignatura(nrc: string): Promise<void> {
-    await this.datosEditables();
-    if (!(await this.repositorio.eliminarAsignatura(nrc))) {
+  async eliminarAsignatura(codigo: string): Promise<void> {
+    if (!(await this.repositorio.eliminarAsignatura(codigo))) {
       throw new NotFoundException('Asignatura no encontrada');
     }
-    this.logger.log(`Asignatura ${nrc} eliminada desde el panel`);
+    this.logger.log(`Asignatura ${codigo} eliminada desde el panel`);
   }
 
   // ── Panel: coordinadores/as ────────────────────────────────────────────────────────────
@@ -174,30 +187,22 @@ export class AsignaturasService {
 
   // ── Apoyo ──────────────────────────────────────────────────────────────────────────────
 
-  /** Con ASIGNATURAS_FUENTE=api las asignaturas vienen de afuera: no se editan aquí. */
-  private async datosEditables(): Promise<DatosCatalogo> {
-    if (this.config.asignaturas.fuente === 'api') {
-      throw new ConflictException({
-        message:
-          'Las asignaturas vienen de la API institucional (ASIGNATURAS_FUENTE=api): se editan allá.',
-      });
-    }
-    return this.repositorio.leer();
-  }
-
-  private validarReferencias(datos: DatosCatalogo, a: AsignaturaEdicion): Coordinador {
+  private validarReferencias(datos: DatosCatalogo, a: AsignaturaEdicion): Coordinador | undefined {
     const errores: Record<string, string> = {};
-    if (!datos.carreras.some((c) => c.codigo === a.carrera)) {
-      errores['carrera'] = `No existe la carrera ${a.carrera}`;
+    const desconocidas = a.carreras.filter((codigo) => !datos.carreras.some((c) => c.codigo === codigo));
+    if (desconocidas.length) {
+      errores['carreras'] = `No existe la carrera ${desconocidas.join(', ')}`;
     }
-    const coordinador = datos.coordinadores.find((c) => c.id === a.coordinadorId);
-    if (!coordinador) {
+    const coordinador = a.coordinadorId
+      ? datos.coordinadores.find((c) => c.id === a.coordinadorId)
+      : undefined;
+    if (a.coordinadorId && !coordinador) {
       errores['coordinadorId'] = 'Elige un coordinador/a de la lista';
     }
     if (Object.keys(errores).length) {
       throw errorDeCampos(errores);
     }
-    return coordinador!;
+    return coordinador;
   }
 
   private validarCorreoUnico(datos: DatosCatalogo, correo: string, excepto?: string): void {
@@ -212,12 +217,12 @@ export class AsignaturasService {
 
   private resolver(a: AsignaturaRegistro, coordinador?: Coordinador): AsignaturaAdmin {
     return {
-      nrc: a.nrc,
+      codigo: a.codigo,
       nombre: a.nombre,
-      carrera: a.carrera,
-      coordinadorId: a.coordinadorId,
-      coordinador: coordinador?.nombre ?? '(sin coordinador)',
-      coordinadorEmail: coordinador?.correo ?? '',
+      carreras: a.carreras,
+      coordinadorId: coordinador ? a.coordinadorId : null,
+      coordinador: coordinador?.nombre ?? null,
+      coordinadorEmail: coordinador?.correo ?? null,
     };
   }
 }

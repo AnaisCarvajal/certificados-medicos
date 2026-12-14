@@ -1,5 +1,5 @@
 [
-  { "codigo": "ENF", "nombre": "Enfermería" },
-  { "codigo": "KIN", "nombre": "Kinesiología" },
-  { "codigo": "NUT", "nombre": "Nutrición" }
+  { "codigo": "ENF", "nombre": "Enfermería", "codigoBanner": "8516" },
+  { "codigo": "KIN", "nombre": "Kinesiología", "codigoBanner": "8906" },
+  { "codigo": "NUT", "nombre": "Nutrición", "codigoBanner": "8526" }
 ]

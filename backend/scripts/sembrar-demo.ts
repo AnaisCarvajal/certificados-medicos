@@ -14,7 +14,8 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { leerCatalogo } from '../src/asignaturas/catalogo.repositorio';
+import { AsignaturasService } from '../src/asignaturas/asignaturas.service';
+import { crearCatalogoRepositorio } from '../src/asignaturas/catalogo.repositorio';
 import { cerrarPools, obtenerPool } from '../src/comun/postgres';
 import { cargarConfiguracion } from '../src/config/configuracion';
 import {
@@ -117,9 +118,9 @@ async function crearRegistro(
 ): Promise<RegistroJustificacion> {
   const id = randomUUID();
   const estado = estadoAleatorio();
-  // Una carrera que tenga asignaturas en la lista inicial.
-  const carrera = elegir([...new Set(catalogo.map((a) => a.carrera))]);
-  const deLaCarrera = catalogo.filter((a) => a.carrera === carrera);
+  // Una carrera que tenga asignaturas en el catálogo (el de la BD: las de Banner, si ya se sincronizó).
+  const carrera = elegir([...new Set(catalogo.flatMap((a) => a.carreras.map((c) => c.carrera)))]);
+  const deLaCarrera = catalogo.filter((a) => a.carreras.some((c) => c.carrera === carrera));
   const asignaturas = [...deLaCarrera]
     .sort(() => azar() - 0.5)
     .slice(0, Math.min(deLaCarrera.length, entero(1, 3)));
@@ -160,8 +161,11 @@ async function crearRegistro(
     motivo: 'CERTIFICADO_MEDICO',
     alumno: { nombreCompleto, rut: rutAleatorio(), correo },
     carrera,
-    asignaturas: asignaturas.map(({ carrera: _carrera, ...a }) => ({
-      ...a,
+    asignaturas: asignaturas.map((a) => ({
+      codigo: a.codigo,
+      nombre: a.nombre,
+      coordinador: a.coordinador,
+      coordinadorEmail: a.coordinadorEmail,
       // Las aprobadas cuya licencia ya empezó, casi siempre ya fueron avisadas.
       notificacion:
         estado === 'APROBADA' && yaEmpezo && azar() < 0.85
@@ -220,7 +224,12 @@ async function main(): Promise<void> {
   }
   const cantidad = Number(process.argv.find((a) => /^\d+$/.test(a)) ?? 50);
   const { repositorio, almacen, destino } = await conectar();
-  const catalogo = await leerCatalogo(cargarConfiguracion().asignaturas.archivo);
+  const catalogo = await new AsignaturasService(
+    crearCatalogoRepositorio(cargarConfiguracion()),
+  ).listarCatalogo();
+  if (!catalogo.length) {
+    throw new Error('El catálogo no tiene asignaturas: sincroniza con Banner primero (npm run banner:sincronizar).');
+  }
 
   const conteo: Record<Estado, number> = { EN_REVISION: 0, APROBADA: 0, RECHAZADA: 0 };
   for (let i = 0; i < cantidad; i++) {

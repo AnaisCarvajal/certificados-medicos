@@ -37,6 +37,11 @@ services:
     build:
       context: .
       target: backend
+    # Acceso a Banner (ARGOS_PROXY_URL y ARGOS_PROXY_TOKEN) desde backend/.env, que no se sube a git.
+    # Lo demás de ese archivo lo reemplaza `environment` de aquí abajo (BD, correo y token del panel).
+    env_file:
+      - path: ./backend/.env
+        required: false
     ports:
       - "3000:3000" # también lo usa `npm start` del frontend (proxy /api → localhost:3000)
     environment:

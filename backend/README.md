@@ -27,7 +27,7 @@ npm run start:dev      # http://localhost:3000/api
 Errores de validación: `400 { message, errores: { campo: mensaje } }` con los mismos mensajes del contrato.
 Justificación repetida (mismo RUT y misma asignatura en días que se cruzan): `409`.
 
-El campo `nrcs` se envía repetido (una vez por asignatura) y las casillas como `"true"`; `MultipartPipe` los convierte antes de validar con Zod.
+El campo `codigos` se envía repetido (una vez por asignatura) y las casillas como `"true"`; `MultipartPipe` los convierte antes de validar con Zod.
 
 ## Estructura
 
@@ -35,7 +35,8 @@ El campo `nrcs` se envía repetido (una vez por asignatura) y las casillas como 
 src/
 ├── contrato.ts                 ← re-exporta ../../shared/src
 ├── config/                     ← variables de entorno (.env.example)
-├── asignaturas/                ← catálogo editable (PostgreSQL / JSON / memoria) o API externa
+├── asignaturas/                ← catálogo: carreras, coordinadores y asignaturas (PostgreSQL / JSON / memoria)
+├── banner/                     ← cliente del proxy Argos y sincronización de mallas desde Banner
 ├── justificaciones/            ← controlador, servicio, repositorios (JSON y PostgreSQL), almacén de PDFs
 ├── verificacion/
 │   ├── lector-documento.ts     ← unpdf (texto) + tesseract.js (OCR)

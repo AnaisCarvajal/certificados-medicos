@@ -30,8 +30,8 @@ medical_certificate/
 
 | Archivo | Qué define |
 | --- | --- |
-| `justificacion.schema.ts` | Campos del formulario (varias asignaturas `nrcs`, correo `@alumnos.ucn.cl`, declaración y consentimiento), validaciones, mensajes de error y textos que se aceptan (`TEXTOS_ACEPTACION`). El backend hace `JustificacionSchema.parse(body)`; el frontend valida cada campo con `JustificacionSchema.shape.<campo>`. |
-| `asignatura.schema.ts` | Catálogo académico: carreras (`codigo` + `nombre`), coordinadores/as (`nombre` + `correo`) y asignaturas (`nrc` de 5 dígitos, `nombre`, `carrera`, coordinador/a). Texto del desplegable en MAYÚSCULAS. |
+| `justificacion.schema.ts` | Campos del formulario (varias asignaturas `codigos`, correo `@alumnos.ucn.cl`, declaración y consentimiento), validaciones, mensajes de error y textos que se aceptan (`TEXTOS_ACEPTACION`). El backend hace `JustificacionSchema.parse(body)`; el frontend valida cada campo con `JustificacionSchema.shape.<campo>`. |
+| `asignatura.schema.ts` | Catálogo académico: carreras (`codigo` + `nombre`), coordinadores/as (`nombre` + `correo`) y asignaturas (`codigo` de Banner como `DCCL-07003`, `nombre`, carreras con su semestre, coordinador/a opcional). Se identifica la **asignatura**, no la sección: una asignatura tiene varios NRC (paralelos, cátedra, ayudantía…) pero un solo código y un solo coordinador/a. Texto del desplegable en MAYÚSCULAS. |
 | `resultado.schema.ts` | Respuesta al estudiante, registro guardado en la BD (una justificación con varias asignaturas, cada una con su propio aviso), body de la revisión manual. |
 | `fechas.ts` | Fechas ISO, traslape de rangos y etapa de una licencia (futura, en curso, terminada). |
 | `rut.ts` | Validar, normalizar (`12345678-5`, como se guarda) y formatear (`12.345.678-5`, como se muestra). |
@@ -138,12 +138,13 @@ Una barra superior separa las dos secciones, cada una con su propia URL (se pued
 Se entra con el `ADMIN_TOKEN` (en Docker local: `demo-local`; en Render: justificaciones-eic → Environment).
 
 - Lista con contadores por estado (que sirven de filtro; abre en **En revisión**) y búsqueda por nombre, RUT o folio.
-- Pestaña **Asignaturas:** por carrera, agregar, editar o eliminar asignaturas (NRC, nombre y coordinador/a, elegido de la
-  lista o creado ahí mismo). Es lo que ve el estudiante en el formulario.
+- Pestaña **Asignaturas:** por carrera, con su semestre. **Sincronizar con Banner** trae la malla de cada carrera
+  (ver [Asignaturas desde Banner](#asignaturas-desde-banner)). Ahí se asigna el coordinador/a de cada una (filtro
+  **Sin coordinador/a**); también se pueden editar, agregar a mano o eliminar. Es lo que ve el estudiante en el formulario.
 - Pestaña **Coordinadores:** cada persona con su correo, escrita una sola vez. Si se corrige un correo, cambia en todas sus
   asignaturas y los avisos **pendientes** ya van al nuevo. No se puede eliminar a alguien que todavía coordina asignaturas.
 - **Carreras:** vienen de la BD (`GET /api/carreras`), sin pantalla para editarlas. Para agregar una, insertarla en la tabla
-  `carreras` (el `codigo` no se cambia una vez usado; el `nombre` sí).
+  `carreras` con su `codigo_banner` (el `codigo` no se cambia una vez usado; el `nombre` sí).
 - **Revisar:** en una justificación EN_REVISION se abre el PDF en otra pestaña, se ven las alertas de la verificación automática y los botones
   **Aprobar** / **Rechazar** (pide el motivo). Al decidir se borra el PDF.
 - Detalle de cada justificación: carrera, asignaturas, si ya se avisó a coordinación, la decisión y el motivo del rechazo.
@@ -154,6 +155,30 @@ Se entra con el `ADMIN_TOKEN` (en Docker local: `demo-local`; en Render: justifi
 no incluye correos, nombre del profesional (tampoco dentro de motivos ni alertas), lectura del certificado ni hash.
 El PDF se pide aparte, solo al revisar.
 El token se guarda solo en la pestaña (`sessionStorage`) y lo agrega a las peticiones `/api/admin/...` un interceptor de Angular.
+
+## Asignaturas desde Banner
+
+Las asignaturas del formulario salen de la **malla de cada carrera en Banner**, a través del proxy **Argos** de la
+universidad (el mismo de FAEDUC; el cliente está en `backend/src/banner/argos.cliente.ts`).
+
+| Carrera | Código en la app | Código en Banner |
+| --- | --- | --- |
+| Enfermería | `ENF` | `8516` |
+| Kinesiología | `KIN` | `8906` |
+| Nutrición y Dietética | `NUT` | `8526` |
+
+Los códigos de Banner están en la columna `codigo_banner` de la tabla `carreras` (se cargan desde `backend/data/carreras.json`).
+
+- **Cómo:** en `/admin/asignaturas`, **Sincronizar con Banner**, o por consola `cd backend; npm run banner:sincronizar`.
+  Necesita `ARGOS_PROXY_URL` y `ARGOS_PROXY_TOKEN` en el backend (en local, en `backend/.env`, que no se sube a git).
+- **Qué trae:** las asignaturas **obligatorias** de las **2 mallas más recientes** de cada carrera (hoy 2026 y 2018, que
+  cubren a los estudiantes actuales), con su **semestre**. Una asignatura común a varias carreras (p. ej. Bioestadística)
+  queda una sola vez, en todas ellas. Ajustable con `BANNER_CATALOGOS` y `BANNER_INCLUIR_ELECTIVAS=true` (electivas y
+  formación general, ~160 más por carrera).
+- **Qué conserva:** el **coordinador/a** asignado y el nombre si se editó en el panel. La malla de Banner no trae
+  coordinadores: las asignaturas nuevas quedan **sin coordinador/a** hasta asignarlo (sus avisos esperan hasta entonces).
+- **Qué quita:** Banner manda para esas carreras: lo que ya no está en su malla se quita de la carrera (y se borra si no
+  queda en ninguna). Si Banner falla para una carrera, esa carrera queda como estaba.
 
 ## Para la persona que revisa (API)
 
@@ -169,18 +194,20 @@ Requieren el header `x-admin-token: <ADMIN_TOKEN>`:
 | PATCH | `/api/admin/panel/justificaciones/:id/revision` | Igual que la anterior, pero responde el resumen (lo usa `/admin`) |
 | DELETE | `/api/admin/panel/justificaciones/:id` | Borrar una justificación |
 | POST | `/api/admin/panel/borrar-todo` | `{ "confirmacion": "BORRAR TODO" }` borra todas |
-| GET / POST | `/api/admin/asignaturas` | Asignaturas con su coordinador/a / crear `{ nrc, nombre, carrera, coordinadorId }` (`409` si el NRC existe; `400` si la carrera o el coordinador/a no existen) |
-| PUT / DELETE | `/api/admin/asignaturas/:nrc` | Editar (sin `nrc`) / eliminar una asignatura |
+| GET / POST | `/api/admin/asignaturas` | Asignaturas con sus carreras y coordinador/a / crear `{ codigo, nombre, carreras: ["ENF"], coordinadorId \| null }` (`409` si el código existe; `400` si una carrera o el coordinador/a no existen) |
+| PUT / DELETE | `/api/admin/asignaturas/:codigo` | Editar (sin `codigo`) / eliminar una asignatura |
 | GET / POST | `/api/admin/coordinadores` | Coordinadores/as con cuántas asignaturas tienen / crear `{ nombre, correo }` (`409` si el correo ya existe) |
 | PUT / DELETE | `/api/admin/coordinadores/:id` | Editar (el correo cambia en todas sus asignaturas) / eliminar (`409` si todavía coordina asignaturas) |
-| POST | `/api/admin/notificaciones/enviar` | Enviar ahora los avisos pendientes de licencias que ya empezaron (sin esperar las 08:00) → `{ correos, asignaturas }` |
+| GET | `/api/admin/banner` | `{ configurado }`: ¿el backend tiene acceso a Banner? |
+| POST | `/api/admin/banner/sincronizar` | Trae la malla de cada carrera (≈30 s) → `{ carreras, nuevas, actualizadas, eliminadas, sinCoordinador }` |
+| POST | `/api/admin/notificaciones/enviar` | Enviar ahora los avisos pendientes de licencias que ya empezaron (sin esperar las 08:00) → `{ correos, asignaturas, sinCoordinador }` |
 
 ## Cambiar piezas sin tocar el resto
 
 | Pieza | Hoy (local) | Cómo cambiarla |
 | --- | --- | --- |
 | BD | `backend/data/db.json` (formato v2) o PostgreSQL (`DB_DRIVER=postgres` + `DATABASE_URL`) | Otra clase que extienda `JustificacionesRepositorio` (ver [DESPLIEGUE.md](DESPLIEGUE.md#cambiar-la-base-de-datos)). Si tienes un `db.json` v1, bórralo o renómbralo: son datos de prueba. |
-| Carreras, coordinadores y asignaturas | En la misma BD: tablas `carreras`, `coordinadores` y `asignaturas` (PostgreSQL, con claves foráneas) o `backend/data/asignaturas.db.json`. Coordinadores y asignaturas se editan en `/admin`; las carreras **no** (se cargan en la BD). La primera vez se llenan con `backend/data/carreras.json` y `asignaturas.json` | `ASIGNATURAS_FUENTE=api` + `ASIGNATURAS_API_URL` (solo lectura; debe devolver `[{ nrc, nombre, carrera, coordinador, coordinadorEmail }]`) |
+| Carreras, coordinadores y asignaturas | En la misma BD: tablas `carreras`, `coordinadores`, `asignaturas` y `asignatura_carreras` (PostgreSQL, con claves foráneas) o `backend/data/asignaturas.db.json`. Asignaturas desde Banner; coordinadores en `/admin`; carreras en la BD. La primera vez se llenan con `backend/data/carreras.json` y `asignaturas.json` (ejemplos) | Otra fuente: otra clase como `BannerService` (`backend/src/banner/`) que llene el catálogo |
 | Correos | `.txt` en `backend/data/outbox/` | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`… o `BREVO_API_KEY` (API HTTP, para servidores sin SMTP) |
 | Horario de avisos | 08:00 America/Santiago | `NOTIFICACIONES_CRON`, `NOTIFICACIONES_TZ` |
 | PDFs en revisión | `backend/storage/certificados/` (o tabla `documentos` con PostgreSQL) | `DOCUMENTOS_DRIVER`, o una nueva clase que extienda `AlmacenDocumentos` (S3, Blob…) |

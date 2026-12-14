@@ -20,7 +20,7 @@ export const ResumenJustificacionSchema = z.object({
   carrera: z.string(),
   asignaturas: z.array(
     z.object({
-      nrc: z.string(),
+      codigo: z.string(),
       nombre: z.string(),
       /** ¿Ya se avisó a la coordinación de esta asignatura? */
       avisada: z.boolean(),
@@ -62,7 +62,7 @@ export function resumirJustificacion(registro: RegistroJustificacion): ResumenJu
     alumno: { nombreCompleto: registro.alumno.nombreCompleto, rut: registro.alumno.rut },
     carrera: registro.carrera,
     asignaturas: registro.asignaturas.map((asignatura) => ({
-      nrc: asignatura.nrc,
+      codigo: asignatura.codigo,
       nombre: asignatura.nombre,
       avisada: asignatura.notificacion.enviada,
       avisadaEn: asignatura.notificacion.enviadaEn,

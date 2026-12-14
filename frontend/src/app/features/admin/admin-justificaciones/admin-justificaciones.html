@@ -137,10 +137,10 @@
 
                   <h3 class="etiqueta-seccion">Asignaturas</h3>
                   <ul class="asignaturas">
-                    @for (a of r.asignaturas; track a.nrc) {
+                    @for (a of r.asignaturas; track a.codigo) {
                       <li>
                         <span>
-                          {{ a.nombre }} <span class="mono tenue">· NRC {{ a.nrc }}</span>
+                          {{ a.nombre }} <span class="mono tenue">· {{ a.codigo }}</span>
                         </span>
                         @if (a.avisada && a.avisadaEn) {
                           <span class="aviso-chip aviso-chip--ok">

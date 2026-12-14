@@ -31,13 +31,13 @@ class CarteroDePrueba extends Cartero {
 }
 
 const ASIGNATURA_A = {
-  nrc: '42301',
+  codigo: 'ENF-301',
   nombre: 'Fundamentos de Enfermería',
   coordinador: 'Daniela Vargas',
   coordinadorEmail: 'a@example.com',
 };
 const ASIGNATURA_B = {
-  nrc: '43401',
+  codigo: 'KIN-401',
   nombre: 'Biomecánica',
   coordinador: 'Javiera Contreras',
   coordinadorEmail: 'b@example.com',
@@ -133,7 +133,7 @@ describe('NotificacionesService', () => {
     // 2 coordinadores (un correo cada uno) × 2 licencias que ya empezaron.
     expect(await servicio.enviarPendientes()).toEqual({
       correos: 2,
-      asignaturas: 4,
+      asignaturas: 4, sinCoordinador: 0,
     });
     const futura = await repositorio.buscarPorId('futura');
     expect(futura?.asignaturas.every((a) => !a.notificacion.enviada)).toBe(
@@ -149,7 +149,7 @@ describe('NotificacionesService', () => {
     // Un segundo envío no repite avisos.
     expect(await servicio.enviarPendientes()).toEqual({
       correos: 0,
-      asignaturas: 0,
+      asignaturas: 0, sinCoordinador: 0,
     });
   });
 
@@ -159,20 +159,20 @@ describe('NotificacionesService', () => {
 
     expect(await servicio.enviarPendientes()).toEqual({
       correos: 1,
-      asignaturas: 1,
+      asignaturas: 1, sinCoordinador: 0,
     });
     const guardado = await repositorio.buscarPorId('r1');
     expect(
-      guardado?.asignaturas.map((a) => [a.nrc, a.notificacion.enviada]),
+      guardado?.asignaturas.map((a) => [a.codigo, a.notificacion.enviada]),
     ).toEqual([
-      ['42301', true],
-      ['43401', false],
+      ['ENF-301', true],
+      ['KIN-401', false],
     ]);
 
     cartero.falla = undefined;
     expect(await servicio.enviarPendientes()).toEqual({
       correos: 1,
-      asignaturas: 1,
+      asignaturas: 1, sinCoordinador: 0,
     });
   });
 
@@ -186,15 +186,15 @@ describe('NotificacionesService', () => {
 
     expect(await servicio.avisarSiEstaEnCurso(futura)).toEqual({
       correos: 0,
-      asignaturas: 0,
+      asignaturas: 0, sinCoordinador: 0,
     });
     expect(await servicio.avisarSiEstaEnCurso(terminada)).toEqual({
       correos: 0,
-      asignaturas: 0,
+      asignaturas: 0, sinCoordinador: 0,
     });
     expect(await servicio.avisarSiEstaEnCurso(enCurso)).toEqual({
       correos: 2,
-      asignaturas: 2,
+      asignaturas: 2, sinCoordinador: 0,
     });
     expect(cartero.enviados.every((c) => c.texto.includes(enCurso.id))).toBe(
       true,
@@ -209,12 +209,14 @@ describe('NotificacionesService', () => {
       nombre: 'Pedro Rojas',
       correo: 'nuevo@example.com',
     });
-    await catalogo.guardarAsignatura({
-      nrc: ASIGNATURA_B.nrc,
-      nombre: ASIGNATURA_B.nombre,
-      carrera: 'KIN',
-      coordinadorId: 'c-nuevo',
-    });
+    await catalogo.guardarAsignaturas([
+      {
+        codigo: ASIGNATURA_B.codigo,
+        nombre: ASIGNATURA_B.nombre,
+        coordinadorId: 'c-nuevo',
+        carreras: [{ carrera: 'KIN', semestre: 2 }],
+      },
+    ]);
 
     await servicio.enviarPendientes();
     expect(cartero.enviados.map((c) => c.para).sort()).toEqual([
@@ -225,5 +227,40 @@ describe('NotificacionesService', () => {
     expect(nuevo.texto).toContain('Estimado/a Pedro Rojas');
     // El nombre de la carrera sale de la BD (no de una lista en el código).
     expect(nuevo.texto).toContain('Enfermería');
+  });
+
+  it('una asignatura sin coordinador/a queda pendiente y se avisa cuando se le asigna uno', async () => {
+    await repositorio.guardar(registro('r1', HOY));
+    // Biomecánica vino de Banner sin coordinador/a (la malla no los trae).
+    await catalogo.guardarAsignaturas([
+      {
+        codigo: ASIGNATURA_B.codigo,
+        nombre: ASIGNATURA_B.nombre,
+        coordinadorId: null,
+        carreras: [{ carrera: 'KIN', semestre: 2 }],
+      },
+    ]);
+    expect(await servicio.enviarPendientes()).toEqual({
+      correos: 1,
+      asignaturas: 1,
+      sinCoordinador: 1,
+    });
+    expect(cartero.enviados.map((c) => c.para)).toEqual(['a@example.com']);
+
+    await catalogo.guardarCoordinador({ id: 'c2', nombre: 'Pedro Rojas', correo: 'p@example.com' });
+    await catalogo.guardarAsignaturas([
+      {
+        codigo: ASIGNATURA_B.codigo,
+        nombre: ASIGNATURA_B.nombre,
+        coordinadorId: 'c2',
+        carreras: [{ carrera: 'KIN', semestre: 2 }],
+      },
+    ]);
+    expect(await servicio.enviarPendientes()).toEqual({
+      correos: 1,
+      asignaturas: 1,
+      sinCoordinador: 0,
+    });
+    expect(cartero.enviados.at(-1)?.para).toBe('p@example.com');
   });
 });

@@ -29,7 +29,7 @@ const DATOS: JustificacionDatos = {
   rut: '12345678-5',
   correo: 'anais.rodriguez@alumnos.ucn.cl',
   carrera: 'ENF',
-  nrcs: ['42301'],
+  codigos: ['ENF-301'],
   nombreProfesional: 'Juan Soto',
   fechaDesde: '2026-09-10',
   fechaHasta: '2026-09-11',
@@ -50,7 +50,7 @@ function servicio(lectura: Lectura, revisionManual: boolean) {
   } as Configuracion;
   const catalogo = catalogoDePrueba([
     {
-      nrc: '42301',
+      codigo: 'ENF-301',
       nombre: 'Fundamentos de Enfermería',
       carrera: 'ENF',
       coordinador: 'Daniela Vargas',

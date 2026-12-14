@@ -12,7 +12,7 @@ describe('createJustificacionForm', () => {
     const form = buildForm();
     expect(form.invalid).toBe(true);
     expect(form.controls.nombreCompleto.errors).toEqual({ schema: MENSAJES.requerido });
-    expect(form.controls.nrcs.errors).toEqual({ schema: MENSAJES.asignaturas });
+    expect(form.controls.codigos.errors).toEqual({ schema: MENSAJES.asignaturas });
     expect(form.controls.declaracionVeraz.errors).toEqual({ schema: MENSAJES.declaracion });
     expect(form.controls.fechaHasta.valid).toBe(true);
   });
@@ -44,16 +44,16 @@ describe('createJustificacionForm', () => {
   it('el FormArray de asignaturas exige al menos una y no acepta repetidas', () => {
     const fb = TestBed.inject(NonNullableFormBuilder);
     const form = createJustificacionForm(fb);
-    const nrcs = form.controls.nrcs;
-    nrcs.push(fb.control('21345'));
-    expect(nrcs.valid).toBe(true);
-    nrcs.push(fb.control('21345'));
-    expect(nrcs.errors).toEqual({ schema: MENSAJES.asignaturaRepetida });
-    nrcs.removeAt(1);
-    nrcs.push(fb.control('123'));
-    expect(nrcs.errors).toEqual({ schema: MENSAJES.nrc });
-    nrcs.clear();
-    expect(nrcs.errors).toEqual({ schema: MENSAJES.asignaturas });
+    const codigos = form.controls.codigos;
+    codigos.push(fb.control('DCCL-07003'));
+    expect(codigos.valid).toBe(true);
+    codigos.push(fb.control('DCCL-07003'));
+    expect(codigos.errors).toEqual({ schema: MENSAJES.asignaturaRepetida });
+    codigos.removeAt(1);
+    codigos.push(fb.control('NO VALIDO'));
+    expect(codigos.errors).toEqual({ schema: MENSAJES.codigo });
+    codigos.clear();
+    expect(codigos.errors).toEqual({ schema: MENSAJES.asignaturas });
   });
 
   it('exige elegir una carrera (que exista en la BD lo valida el backend)', () => {
@@ -84,8 +84,8 @@ describe('createJustificacionForm', () => {
   it('produce datos normalizados que el backend acepta tal cual', () => {
     const fb = TestBed.inject(NonNullableFormBuilder);
     const form = createJustificacionForm(fb);
-    form.controls.nrcs.push(fb.control('21345'));
-    form.controls.nrcs.push(fb.control('21346'));
+    form.controls.codigos.push(fb.control('21345'));
+    form.controls.codigos.push(fb.control('21346'));
     form.patchValue({
       nombreCompleto: '  Anaís   Rodríguez ',
       rut: '12.345.678-5',
@@ -102,7 +102,7 @@ describe('createJustificacionForm', () => {
       nombreCompleto: 'Anaís Rodríguez',
       rut: '12345678-5',
       correo: 'anais.rodriguez@alumnos.ucn.cl',
-      nrcs: ['21345', '21346'],
+      codigos: ['21345', '21346'],
       fechaHasta: undefined,
     });
     expect(JustificacionSchema.parse(datos)).toEqual(datos);

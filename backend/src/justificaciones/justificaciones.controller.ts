@@ -46,7 +46,7 @@ export class JustificacionesController {
 
   /**
    * POST /api/justificaciones (multipart: campos de `JustificacionSchema` + archivo `documento` en PDF).
-   * `nrcs` se envía repetido (una vez por asignatura) y las casillas como "true".
+   * `codigos` se envía repetido (una vez por asignatura) y las casillas como "true".
    */
   @Post()
   @HttpCode(201)
@@ -59,7 +59,7 @@ export class JustificacionesController {
   crear(
     @Body(
       new MultipartPipe({
-        listas: ['nrcs'],
+        listas: ['codigos'],
         booleanos: ['declaracionVeraz', 'consentimientoDatos'],
       }),
       new ZodValidationPipe(JustificacionSchema),

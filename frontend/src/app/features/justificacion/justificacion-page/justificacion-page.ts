@@ -25,6 +25,7 @@ import {
   esConvertibleAPdf,
   esRutValido,
   etiquetaAsignatura,
+  etiquetaSemestre,
   formatearRut,
 } from '@shared';
 import { finalize, forkJoin } from 'rxjs';
@@ -88,11 +89,11 @@ export class JustificacionPage {
     });
     // Al cambiar de carrera se quitan las asignaturas elegidas que no son de la nueva.
     this.form.controls.carrera.valueChanges.pipe(takeUntilDestroyed()).subscribe((carrera) => {
-      const nrcs = this.form.controls.nrcs;
-      for (let i = nrcs.length - 1; i >= 0; i--) {
-        const asignatura = this.asignaturas().find((a) => a.nrc === nrcs.at(i).value);
-        if (asignatura && asignatura.carrera !== carrera) {
-          nrcs.removeAt(i);
+      const codigos = this.form.controls.codigos;
+      for (let i = codigos.length - 1; i >= 0; i--) {
+        const asignatura = this.asignaturas().find((a) => a.codigo === codigos.at(i).value);
+        if (asignatura && !asignatura.carreras.some((c) => c.carrera === carrera)) {
+          codigos.removeAt(i);
         }
       }
     });
@@ -116,28 +117,48 @@ export class JustificacionPage {
 
   /** Agrega al FormArray la asignatura elegida en el select y deja el select listo para elegir otra. */
   protected agregarAsignatura(selector: HTMLSelectElement): void {
-    const nrc = selector.value;
+    const codigo = selector.value;
     selector.value = '';
-    const nrcs = this.form.controls.nrcs;
-    if (nrc && !nrcs.value.includes(nrc) && nrcs.length < MAX_ASIGNATURAS) {
-      nrcs.push(this.fb.control(nrc));
+    const codigos = this.form.controls.codigos;
+    if (codigo && !codigos.value.includes(codigo) && codigos.length < MAX_ASIGNATURAS) {
+      codigos.push(this.fb.control(codigo));
     }
   }
 
   protected quitarAsignatura(indice: number): void {
-    this.form.controls.nrcs.removeAt(indice);
+    this.form.controls.codigos.removeAt(indice);
   }
 
   /** Las de la carrera elegida que todavía no se agregan (así no se puede elegir dos veces la misma). */
   protected asignaturasDisponibles(): Asignatura[] {
     const carrera = this.form.controls.carrera.value;
-    const elegidas = this.form.controls.nrcs.value;
-    return this.asignaturas().filter((a) => a.carrera === carrera && !elegidas.includes(a.nrc));
+    const elegidas = this.form.controls.codigos.value;
+    return this.asignaturas().filter(
+      (a) => a.carreras.some((c) => c.carrera === carrera) && !elegidas.includes(a.codigo),
+    );
   }
 
-  protected etiquetaPorNrc(nrc: string): string {
-    const asignatura = this.asignaturas().find((a) => a.nrc === nrc);
-    return asignatura ? etiquetaAsignatura(asignatura) : `NRC ${nrc}`;
+  /** Las disponibles agrupadas por semestre de la malla de la carrera elegida (las sin semestre, al final). */
+  protected gruposDisponibles(): { titulo: string; asignaturas: Asignatura[] }[] {
+    const carrera = this.form.controls.carrera.value;
+    const semestre = (a: Asignatura) =>
+      a.carreras.find((c) => c.carrera === carrera)?.semestre ?? null;
+    const grupos = new Map<number | null, Asignatura[]>();
+    for (const asignatura of this.asignaturasDisponibles()) {
+      const s = semestre(asignatura);
+      grupos.set(s, [...(grupos.get(s) ?? []), asignatura]);
+    }
+    return [...grupos]
+      .sort(([a], [b]) => (a ?? Infinity) - (b ?? Infinity))
+      .map(([s, asignaturas]) => ({
+        titulo: etiquetaSemestre(s),
+        asignaturas: asignaturas.sort((x, y) => x.nombre.localeCompare(y.nombre, 'es')),
+      }));
+  }
+
+  protected etiquetaPorNrc(codigo: string): string {
+    const asignatura = this.asignaturas().find((a) => a.codigo === codigo);
+    return asignatura ? etiquetaAsignatura(asignatura) : codigo;
   }
 
   protected errorFor(field: JustificacionField): string | null {
@@ -238,7 +259,7 @@ export class JustificacionPage {
       .subscribe({
         next: (resultado) => {
           this.asignaturasEnviadas.set(
-            this.asignaturas().filter((a) => datos.data.nrcs.includes(a.nrc)),
+            this.asignaturas().filter((a) => datos.data.codigos.includes(a.codigo)),
           );
           this.resultado.set(resultado);
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -263,7 +284,7 @@ export class JustificacionPage {
   protected reset(): void {
     this.form.reset();
     // reset() vacía los valores, pero NO quita los controles de un FormArray: hay que vaciarlo aparte.
-    this.form.controls.nrcs.clear();
+    this.form.controls.codigos.clear();
     this.removeFile();
     this.submitted.set(false);
     this.sendError.set(null);
@@ -296,7 +317,7 @@ export class JustificacionPage {
       rut: 'el RUT',
       correo: 'el correo institucional',
       carrera: 'la carrera',
-      nrcs: 'las asignaturas',
+      codigos: 'las asignaturas',
       nombreProfesional: 'el nombre del profesional',
       fechaDesde: 'el primer día de licencia',
       fechaHasta: 'el último día de licencia',

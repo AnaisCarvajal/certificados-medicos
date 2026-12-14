@@ -1,4 +1,6 @@
 import {
+  AsignaturaEntradaSchema,
+  AsignaturaJustificadaSchema,
   JustificacionSchema,
   MENSAJES,
   erroresPorCampo,
@@ -16,7 +18,7 @@ const VALIDO = {
   correo: ' Anais.Rodriguez@Alumnos.UCN.cl ',
   // Las carreras viven en la BD: el contrato solo exige un código (que exista lo valida el backend).
   carrera: 'ENF',
-  nrcs: ['21345', '21346'],
+  codigos: ['21345', '21346'],
   nombreProfesional: 'Dra. María Fernández',
   fechaDesde: '2026-09-10',
   fechaHasta: '',
@@ -30,7 +32,7 @@ describe('contrato compartido', () => {
     expect(datos.rut).toBe('12345678-5');
     expect(datos.correo).toBe('anais.rodriguez@alumnos.ucn.cl');
     expect(datos.nombreCompleto).toBe('Anaís Rodríguez');
-    expect(datos.nrcs).toEqual(['21345', '21346']);
+    expect(datos.codigos).toEqual(['21345', '21346']);
     expect(datos.fechaHasta).toBeUndefined();
     expect(datos.motivo).toBe('CERTIFICADO_MEDICO');
     expect(formatearRut(datos.rut)).toBe('12.345.678-5');
@@ -41,13 +43,13 @@ describe('contrato compartido', () => {
     const resultado = JustificacionSchema.safeParse({
       ...VALIDO,
       rut: '12.345.678-0',
-      nrcs: ['123'],
+      codigos: ['NO VALIDO'],
       fechaHasta: '2026-09-01',
     });
     expect(resultado.success).toBe(false);
     expect(erroresPorCampo(resultado.error!)).toEqual({
       rut: MENSAJES.rut,
-      nrcs: MENSAJES.nrc,
+      codigos: MENSAJES.codigo,
       fechaHasta: MENSAJES.rangoFechas,
     });
     const soloFechas = JustificacionSchema.safeParse({
@@ -60,8 +62,8 @@ describe('contrato compartido', () => {
   });
 
   it('exige al menos una asignatura y no acepta repetidas', () => {
-    const errores = (nrcs: unknown) => {
-      const resultado = JustificacionSchema.shape.nrcs.safeParse(nrcs);
+    const errores = (codigos: unknown) => {
+      const resultado = JustificacionSchema.shape.codigos.safeParse(codigos);
       return resultado.success ? null : resultado.error.issues[0]?.message;
     };
     expect(errores([])).toBe(MENSAJES.asignaturas);
@@ -90,6 +92,27 @@ describe('contrato compartido', () => {
       declaracionVeraz: MENSAJES.declaracion,
       consentimientoDatos: MENSAJES.consentimiento,
     });
+  });
+
+  it('el código de asignatura acepta el formato de Banner y lo deja en mayúsculas', () => {
+    const asignatura = (codigo: string) =>
+      AsignaturaEntradaSchema.safeParse({ codigo, nombre: 'X', carreras: ['ENF'], coordinadorId: null });
+    expect(asignatura(' dccl-07003 ').data?.codigo).toBe('DCCL-07003');
+    expect(asignatura('42301').success).toBe(true); // los NRC de prueba anteriores siguen siendo válidos
+    expect(asignatura('NO VALIDO').success).toBe(false);
+    expect(asignatura('A').success).toBe(false);
+  });
+
+  it('lee las justificaciones guardadas antes del cambio (asignatura con `nrc`)', () => {
+    const antigua = AsignaturaJustificadaSchema.parse({
+      nrc: '42301',
+      nombre: 'Fundamentos de Enfermería',
+      coordinador: 'Daniela Vargas',
+      coordinadorEmail: 'a@example.com',
+      notificacion: { enviada: true, enviadaEn: '2026-09-10T11:00:00.000Z' },
+    });
+    expect(antigua).toMatchObject({ codigo: '42301', nombre: 'Fundamentos de Enfermería' });
+    expect(antigua).not.toHaveProperty('nrc');
   });
 
   it('reconoce la firma de un PDF', () => {

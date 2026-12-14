@@ -18,6 +18,7 @@ import {
   CoordinadorEntradaSchema,
   ErrorValidacionSchema,
   erroresPorCampo,
+  etiquetaSemestre,
 } from '@shared';
 import { type Observable, catchError, finalize, map, of, switchMap, tap, throwError } from 'rxjs';
 import { AdminSesion } from '../../../core/admin-sesion';
@@ -25,10 +26,10 @@ import { CarrerasService } from '../../../core/carreras.service';
 import { AdminService } from '../admin.service';
 import { Paginacion } from '../paginacion/paginacion';
 
-type Campo = 'nrc' | 'nombre' | 'coordinadorId' | 'nuevoNombre' | 'nuevoCorreo';
+type Campo = 'codigo' | 'nombre' | 'coordinadorId' | 'nuevoNombre' | 'nuevoCorreo';
 
 const VACIO: Record<Campo, string> = {
-  nrc: '',
+  codigo: '',
   nombre: '',
   coordinadorId: '',
   nuevoNombre: '',
@@ -75,7 +76,7 @@ export class AdminAsignaturas {
   protected readonly error = signal<string | null>(null);
   protected readonly aviso = signal<string | null>(null);
 
-  /** NRC que se está editando (null = agregando una nueva). */
+  /** Código de la asignatura que se está editando (null = agregando una nueva). */
   protected readonly editando = signal<string | null>(null);
   protected readonly datos = signal<Record<Campo, string>>({ ...VACIO });
   protected readonly errores = signal<Partial<Record<Campo, string>>>({});
@@ -90,18 +91,46 @@ export class AdminAsignaturas {
 
   protected readonly busqueda = signal('');
   protected readonly pagina = signal(1);
+  /** Mostrar solo las que todavía no tienen coordinador/a (las que llegan de Banner). */
+  protected readonly soloSinCoordinador = signal(false);
+  /** Carreras de la asignatura que se edita (se conservan: el modal solo cambia nombre y coordinador/a). */
+  private carrerasEditadas: string[] = [];
 
-  /** Las de la carrera elegida que coinciden con la búsqueda (NRC, nombre, coordinador/a o correo). */
+  protected readonly bannerConfigurado = signal(false);
+  protected readonly sincronizando = signal(false);
+
+  /** Semestre de la asignatura en la malla de la carrera elegida (null si no se sabe). */
+  protected semestre(a: AsignaturaAdmin): number | null {
+    return a.carreras.find((c) => c.carrera === this.carrera())?.semestre ?? null;
+  }
+
+  protected readonly etiquetaSemestre = etiquetaSemestre;
+
+  protected readonly deLaCarrera = computed(() =>
+    this.asignaturas().filter((a) => a.carreras.some((c) => c.carrera === this.carrera())),
+  );
+
+  protected readonly sinCoordinadorEnCarrera = computed(
+    () => this.deLaCarrera().filter((a) => !a.coordinadorId).length,
+  );
+
+  /** Las de la carrera elegida que coinciden con la búsqueda, ordenadas por semestre y nombre. */
   protected readonly filtradas = computed(() => {
     const texto = normalizar(this.busqueda().trim());
-    return this.asignaturas().filter(
-      (a) =>
-        a.carrera === this.carrera() &&
-        (!texto ||
-          [a.nrc, a.nombre, a.coordinador, a.coordinadorEmail].some((campo) =>
-            normalizar(campo).includes(texto),
-          )),
-    );
+    return this.deLaCarrera()
+      .filter(
+        (a) =>
+          (!this.soloSinCoordinador() || !a.coordinadorId) &&
+          (!texto ||
+            [a.codigo, a.nombre, a.coordinador, a.coordinadorEmail].some(
+              (campo) => !!campo && normalizar(campo).includes(texto),
+            )),
+      )
+      .sort(
+        (a, b) =>
+          (this.semestre(a) ?? Infinity) - (this.semestre(b) ?? Infinity) ||
+          a.nombre.localeCompare(b.nombre, 'es'),
+      );
   });
 
   protected readonly totalPaginas = computed(() =>
@@ -121,7 +150,9 @@ export class AdminAsignaturas {
   protected readonly conteo = computed(() => {
     const conteo: Record<string, number> = {};
     for (const a of this.asignaturas()) {
-      conteo[a.carrera] = (conteo[a.carrera] ?? 0) + 1;
+      for (const { carrera } of a.carreras) {
+        conteo[carrera] = (conteo[carrera] ?? 0) + 1;
+      }
     }
     return conteo;
   });
@@ -133,7 +164,48 @@ export class AdminAsignaturas {
       .cargar()
       .pipe(takeUntilDestroyed())
       .subscribe({ error: (error: unknown) => this.manejarError(error) });
+    this.admin
+      .estadoBanner()
+      .pipe(takeUntilDestroyed())
+      .subscribe({ next: ({ configurado }) => this.bannerConfigurado.set(configurado), error: () => undefined });
     this.cargar();
+  }
+
+  /** Trae las mallas de Banner. Conserva los coordinadores/as asignados. */
+  protected sincronizar(): void {
+    this.sincronizando.set(true);
+    this.aviso.set(null);
+    this.error.set(null);
+    this.admin
+      .sincronizarBanner()
+      .pipe(
+        finalize(() => this.sincronizando.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (r) => {
+          const errores = r.carreras.filter((c) => c.error);
+          this.aviso.set(
+            `Banner: ${r.nuevas} asignatura(s) nueva(s), ${r.actualizadas} actualizada(s), ${r.eliminadas} eliminada(s). ` +
+              (r.sinCoordinador
+                ? `${r.sinCoordinador} esperan coordinador/a.`
+                : 'Todas tienen coordinador/a.'),
+          );
+          if (errores.length) {
+            this.error.set(
+              `No se pudo leer de Banner: ${errores.map((c) => `${c.nombre} (${c.error})`).join('; ')}. ` +
+                'Esas carreras quedaron como estaban.',
+            );
+          }
+          this.cargar();
+        },
+        error: (error: unknown) => this.manejarError(error),
+      });
+  }
+
+  protected alternarSinCoordinador(): void {
+    this.soloSinCoordinador.update((v) => !v);
+    this.pagina.set(1);
   }
 
   protected cargar(): void {
@@ -186,13 +258,14 @@ export class AdminAsignaturas {
   }
 
   protected editar(asignatura: AsignaturaAdmin): void {
-    this.editando.set(asignatura.nrc);
+    this.editando.set(asignatura.codigo);
     this.datos.set({
       ...VACIO,
-      nrc: asignatura.nrc,
+      codigo: asignatura.codigo,
       nombre: asignatura.nombre,
-      coordinadorId: asignatura.coordinadorId,
+      coordinadorId: asignatura.coordinadorId ?? '',
     });
+    this.carrerasEditadas = asignatura.carreras.map((c) => c.carrera);
     this.errores.set({});
     this.errorFormulario.set(null);
     this.aviso.set(null);
@@ -222,7 +295,7 @@ export class AdminAsignaturas {
 
   private abrirModal(): void {
     this.dialogo().nativeElement.showModal();
-    // Al agregar, el cursor parte en el NRC; al editar (NRC bloqueado), en el nombre.
+    // Al agregar, el cursor parte en el código; al editar (código bloqueado), en el nombre.
     setTimeout(() =>
       this.dialogo()
         .nativeElement.querySelector<HTMLInputElement>('input:not([disabled])')
@@ -242,10 +315,12 @@ export class AdminAsignaturas {
     const datos = this.datos();
     // Mismos schemas que el backend: si pasan aquí, el backend recibe los datos ya normalizados.
     const asignatura = AsignaturaEntradaSchema.safeParse({
-      nrc: datos.nrc,
+      codigo: datos.codigo,
       nombre: datos.nombre,
-      carrera: this.carrera(),
-      coordinadorId: datos.coordinadorId,
+      // Al editar se conservan sus carreras; una nueva queda en la carrera elegida.
+      carreras: this.editando() ? this.carrerasEditadas : [this.carrera()],
+      // "" = Sin coordinador/a (queda pendiente de asignar).
+      coordinadorId: datos.coordinadorId === NUEVO ? NUEVO : datos.coordinadorId || null,
     });
     const nuevoCoordinador =
       datos.coordinadorId === NUEVO
@@ -267,7 +342,7 @@ export class AdminAsignaturas {
       throwError(() => ({ error, deCoordinador }));
 
     // Con "+ Nuevo coordinador/a": primero se crea la persona y luego la asignatura apuntando a ella.
-    const coordinadorId$: Observable<string> = nuevoCoordinador?.success
+    const coordinadorId$: Observable<string | null> = nuevoCoordinador?.success
       ? this.admin.crearCoordinador(nuevoCoordinador.data).pipe(
           catchError(fallo(true)),
           tap((creado) => {
@@ -279,7 +354,7 @@ export class AdminAsignaturas {
         )
       : of(asignatura.data.coordinadorId);
 
-    const { nrc, ...cambios } = asignatura.data;
+    const { codigo, ...cambios } = asignatura.data;
     const nrcEditado = this.editando();
     this.guardando.set(true);
     coordinadorId$
@@ -296,15 +371,15 @@ export class AdminAsignaturas {
       .subscribe({
         next: (guardada) => {
           this.asignaturas.update((lista) =>
-            [...lista.filter((a) => a.nrc !== guardada.nrc), guardada].sort(
-              (a, b) => a.nombre.localeCompare(b.nombre, 'es') || a.nrc.localeCompare(b.nrc),
+            [...lista.filter((a) => a.codigo !== guardada.codigo), guardada].sort(
+              (a, b) => a.nombre.localeCompare(b.nombre, 'es') || a.codigo.localeCompare(b.codigo),
             ),
           );
           this.recontarCoordinadores();
           this.aviso.set(
             nrcEditado
-              ? `Se guardaron los cambios de ${guardada.nombre} (NRC ${nrc}).`
-              : `Se agregó ${guardada.nombre} (NRC ${nrc}) a ${this.nombreCarrera()}.`,
+              ? `Se guardaron los cambios de ${guardada.nombre} (${codigo}).`
+              : `Se agregó ${guardada.nombre} (${codigo}) a ${this.nombreCarrera()}.`,
           );
           this.cancelar();
         },
@@ -358,17 +433,17 @@ export class AdminAsignaturas {
     }
     this.eliminando.set(true);
     this.admin
-      .eliminarAsignatura(asignatura.nrc)
+      .eliminarAsignatura(asignatura.codigo)
       .pipe(
         finalize(() => this.eliminando.set(false)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
         next: () => {
-          this.asignaturas.update((lista) => lista.filter((a) => a.nrc !== asignatura.nrc));
+          this.asignaturas.update((lista) => lista.filter((a) => a.codigo !== asignatura.codigo));
           this.recontarCoordinadores();
           this.cerrarConfirmacion();
-          this.aviso.set(`Se eliminó ${asignatura.nombre} (NRC ${asignatura.nrc}).`);
+          this.aviso.set(`Se eliminó ${asignatura.nombre} (${asignatura.codigo}).`);
         },
         error: (error: unknown) => {
           this.cerrarConfirmacion();
@@ -383,7 +458,7 @@ export class AdminAsignaturas {
         this.sesion.vencer(); // el contenedor vuelve a pedir el token
         return;
       }
-      // 400 (datos inválidos) o 409 (NRC repetido / catálogo de solo lectura): { message, errores }.
+      // 400 (datos inválidos) o 409 (código repetido / catálogo de solo lectura): { message, errores }.
       const cuerpo = ErrorValidacionSchema.safeParse(error.error);
       if ((error.status === 400 || error.status === 409) && cuerpo.success) {
         this.errores.set(

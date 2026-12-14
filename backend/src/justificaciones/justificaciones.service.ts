@@ -71,7 +71,7 @@ export class JustificacionesService {
     archivo: ArchivoSubido | undefined,
   ): Promise<ResultadoJustificacion> {
     const pdf = this.validarArchivo(archivo);
-    const asignaturas = await this.buscarAsignaturas(datos.nrcs, datos.carrera);
+    const asignaturas = await this.buscarAsignaturas(datos.codigos, datos.carrera);
     await this.evitarDuplicados(datos);
 
     const id = randomUUID();
@@ -144,8 +144,12 @@ export class JustificacionesService {
         correo: datos.correo,
       },
       carrera: datos.carrera,
-      asignaturas: asignaturas.map(({ carrera: _carrera, ...asignatura }) => ({
-        ...asignatura,
+      // Copia de cada asignatura al momento de enviarla (el coordinador/a puede no estar asignado todavía).
+      asignaturas: asignaturas.map((asignatura) => ({
+        codigo: asignatura.codigo,
+        nombre: asignatura.nombre,
+        coordinador: asignatura.coordinador,
+        coordinadorEmail: asignatura.coordinadorEmail,
         notificacion: { enviada: false },
       })),
       fechaDesde: datos.fechaDesde,
@@ -271,7 +275,7 @@ export class JustificacionesService {
 
   /** Todas las asignaturas deben existir en el catálogo y ser de la carrera elegida; si no, 400 indicando cuáles. */
   private async buscarAsignaturas(
-    nrcs: readonly string[],
+    codigos: readonly string[],
     carrera: string,
   ): Promise<AsignaturaCatalogo[]> {
     if (!(await this.asignaturas.existeCarrera(carrera))) {
@@ -281,25 +285,25 @@ export class JustificacionesService {
       });
     }
     const encontradas = await Promise.all(
-      nrcs.map((nrc) => this.asignaturas.buscarPorNrc(nrc)),
+      codigos.map((codigo) => this.asignaturas.buscarPorCodigo(codigo)),
     );
-    const faltantes = nrcs.filter((_, i) => !encontradas[i]);
+    const faltantes = codigos.filter((_, i) => !encontradas[i]);
     if (faltantes.length) {
       throw new BadRequestException({
         message: 'Revisa los datos del formulario',
         errores: {
-          nrcs: `No existe la asignatura con NRC ${faltantes.join(', ')}`,
+          codigos: `No existe la asignatura con código ${faltantes.join(', ')}`,
         },
       });
     }
     const otraCarrera = (encontradas as AsignaturaCatalogo[]).filter(
-      (asignatura) => asignatura.carrera !== carrera,
+      (asignatura) => !asignatura.carreras.some((c) => c.carrera === carrera),
     );
     if (otraCarrera.length) {
       throw new BadRequestException({
         message: 'Revisa los datos del formulario',
         errores: {
-          nrcs: `${otraCarrera.map((a) => a.nombre).join(', ')} no es de la carrera ${await this.asignaturas.nombreCarrera(carrera)}`,
+          codigos: `${otraCarrera.map((a) => a.nombre).join(', ')} no es de la carrera ${await this.asignaturas.nombreCarrera(carrera)}`,
         },
       });
     }
@@ -325,7 +329,7 @@ export class JustificacionesService {
         continue;
       }
       const repetidas = previa.asignaturas.filter((a) =>
-        datos.nrcs.includes(a.nrc),
+        datos.codigos.includes(a.codigo),
       );
       if (repetidas.length) {
         const dias =

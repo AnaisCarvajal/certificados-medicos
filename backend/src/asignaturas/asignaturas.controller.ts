@@ -54,7 +54,7 @@ export class AdminAsignaturasController {
     return this.catalogo.listarAsignaturasAdmin();
   }
 
-  /** POST /api/admin/asignaturas  { nrc, nombre, carrera, coordinadorId } (409 si el NRC existe) */
+  /** POST /api/admin/asignaturas  { codigo, nombre, carrera, coordinadorId } (409 si el código existe) */
   @Post()
   crear(
     @Body(new ZodValidationPipe(AsignaturaEntradaSchema)) entrada: AsignaturaEntrada,
@@ -62,20 +62,20 @@ export class AdminAsignaturasController {
     return this.catalogo.crearAsignatura(entrada);
   }
 
-  /** PUT /api/admin/asignaturas/:nrc  { nombre, carrera, coordinadorId } */
-  @Put(':nrc')
+  /** PUT /api/admin/asignaturas/:codigo  { nombre, carrera, coordinadorId } */
+  @Put(':codigo')
   actualizar(
-    @Param('nrc') nrc: string,
+    @Param('codigo') codigo: string,
     @Body(new ZodValidationPipe(AsignaturaEdicionSchema)) cambios: AsignaturaEdicion,
   ): Promise<AsignaturaAdmin> {
-    return this.catalogo.actualizarAsignatura(nrc, cambios);
+    return this.catalogo.actualizarAsignatura(codigo, cambios);
   }
 
-  /** DELETE /api/admin/asignaturas/:nrc */
-  @Delete(':nrc')
+  /** DELETE /api/admin/asignaturas/:codigo */
+  @Delete(':codigo')
   @HttpCode(204)
-  eliminar(@Param('nrc') nrc: string): Promise<void> {
-    return this.catalogo.eliminarAsignatura(nrc);
+  eliminar(@Param('codigo') codigo: string): Promise<void> {
+    return this.catalogo.eliminarAsignatura(codigo);
   }
 }
 

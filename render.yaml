@@ -20,6 +20,11 @@ services:
       # Token para las rutas /api/admin (revisión). Render lo genera; lo ves en Environment.
       - key: ADMIN_TOKEN
         generateValue: true
+      # Banner (malla de cada carrera) vía el proxy Argos de la universidad. El token se ingresa en Environment.
+      - key: ARGOS_PROXY_URL
+        value: https://puclaro.ucn.cl/argos-proxy/reports/run
+      - key: ARGOS_PROXY_TOKEN
+        sync: false
       # Correos reales: el plan gratis bloquea SMTP, así que se usa la API de Brevo (ver DESPLIEGUE.md).
       # Si los dejas vacíos, la app funciona igual pero los avisos no salen del servidor.
       - key: BREVO_API_KEY

@@ -57,6 +57,27 @@ cd frontend; npm start                   # otra terminal → http://localhost:42
 
 Si ya tienes un `backend/.env` con otros valores, revisa antes de sobrescribirlo.
 
+### Asignaturas desde Banner
+
+El backend necesita el acceso al proxy Argos de la universidad. En local, en `backend/.env` (no se sube a git):
+
+```dotenv
+ARGOS_PROXY_URL="https://puclaro.ucn.cl/argos-proxy/reports/run"
+ARGOS_PROXY_TOKEN="(pídelo a quien administra el proxy)"
+```
+
+El contenedor `backend` del compose lee ese archivo solo para esto. Después, en `/admin/asignaturas` →
+**Sincronizar con Banner**, o desde la carpeta `backend` (PowerShell, contra la BD de Docker):
+
+```powershell
+$env:DB_DRIVER="postgres"
+$env:DATABASE_URL="postgres://justificaciones:justificaciones@localhost:5432/justificaciones"
+npm.cmd run banner:sincronizar
+```
+
+En producción hay que agregar las mismas dos variables en el servicio (en Render: Environment) y comprobar que el
+servidor llegue a `puclaro.ucn.cl`.
+
 ### Datos de demostración (cargar datos de prueba en la BD de Docker)
 
 Para ver el panel con muchas justificaciones (paginación, filtros, búsqueda), carga 50 justificaciones de prueba

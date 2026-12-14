@@ -34,6 +34,8 @@ export interface ResumenEnvio {
   correos: number;
   /** Asignaturas avisadas (una justificación puede tener varias). */
   asignaturas: number;
+  /** Avisos que siguen pendientes porque la asignatura no tiene coordinador/a asignado. */
+  sinCoordinador: number;
 }
 
 /**
@@ -117,7 +119,7 @@ export class NotificacionesService
       this.hoy(),
     );
     if (etapa !== 'en-curso') {
-      return Promise.resolve({ correos: 0, asignaturas: 0 });
+      return Promise.resolve({ correos: 0, asignaturas: 0, sinCoordinador: 0 });
     }
     return this.enCola(() => this.enviar((r) => r.id === registro.id));
   }
@@ -150,7 +152,7 @@ export class NotificacionesService
           .map((asignatura) => {
             // Se avisa a quien coordina HOY (si se corrigió el correo en /admin, va al nuevo).
             // Si la asignatura ya no está en el catálogo, se usa la copia guardada al enviar.
-            const vigente = vigentes.get(asignatura.nrc);
+            const vigente = vigentes.get(asignatura.codigo);
             return {
               registro,
               asignatura: vigente
@@ -165,13 +167,22 @@ export class NotificacionesService
           }),
       );
 
+    // Una asignatura sin coordinador/a asignado queda pendiente: se avisa cuando se le asigne uno en /admin.
     const porCoordinador = new Map<string, AvisoPendiente[]>();
+    let sinCoordinador = 0;
     for (const aviso of pendientes) {
       const email = aviso.asignatura.coordinadorEmail;
+      if (!email) {
+        sinCoordinador++;
+        continue;
+      }
       porCoordinador.set(email, [...(porCoordinador.get(email) ?? []), aviso]);
     }
+    if (sinCoordinador) {
+      this.logger.warn(`${sinCoordinador} aviso(s) esperan que la asignatura tenga coordinador/a`);
+    }
 
-    const resumen: ResumenEnvio = { correos: 0, asignaturas: 0 };
+    const resumen: ResumenEnvio = { correos: 0, asignaturas: 0, sinCoordinador };
     for (const [email, avisos] of porCoordinador) {
       try {
         await this.cartero.enviar(this.armarCorreo(email, avisos, carreras));
@@ -190,11 +201,11 @@ export class NotificacionesService
     return resumen;
   }
 
-  /** Catálogo actual por NRC. Si no se puede leer (p. ej. API caída), se usan las copias guardadas. */
+  /** Catálogo actual por código de asignatura. Si no se puede leer (p. ej. API caída), se usan las copias guardadas. */
   private async catalogoVigente(): Promise<Map<string, AsignaturaCatalogo>> {
     try {
       return new Map(
-        (await this.asignaturas.listarCatalogo()).map((a) => [a.nrc, a]),
+        (await this.asignaturas.listarCatalogo()).map((a) => [a.codigo, a]),
       );
     } catch (error) {
       this.logger.warn(
@@ -210,15 +221,15 @@ export class NotificacionesService
    */
   private async marcarEnviadas(avisos: AvisoPendiente[]): Promise<number> {
     const ahora = new Date().toISOString();
-    const nrcsPorRegistro = new Map<string, string[]>();
+    const codigosPorRegistro = new Map<string, string[]>();
     for (const { registro, asignatura } of avisos) {
-      nrcsPorRegistro.set(registro.id, [
-        ...(nrcsPorRegistro.get(registro.id) ?? []),
-        asignatura.nrc,
+      codigosPorRegistro.set(registro.id, [
+        ...(codigosPorRegistro.get(registro.id) ?? []),
+        asignatura.codigo,
       ]);
     }
     let marcadas = 0;
-    for (const [id, nrcs] of nrcsPorRegistro) {
+    for (const [id, codigos] of codigosPorRegistro) {
       const actual = await this.repositorio.buscarPorId(id);
       if (!actual) {
         continue;
@@ -226,7 +237,7 @@ export class NotificacionesService
       await this.repositorio.guardar({
         ...actual,
         asignaturas: actual.asignaturas.map((asignatura) =>
-          nrcs.includes(asignatura.nrc)
+          codigos.includes(asignatura.codigo)
             ? {
                 ...asignatura,
                 notificacion: { enviada: true, enviadaEn: ahora },
@@ -234,7 +245,7 @@ export class NotificacionesService
             : asignatura,
         ),
       });
-      marcadas += nrcs.length;
+      marcadas += codigos.length;
     }
     return marcadas;
   }
@@ -259,7 +270,7 @@ export class NotificacionesService
     const ordenados = [...avisos].sort(
       (a, b) =>
         a.registro.fechaDesde.localeCompare(b.registro.fechaDesde) ||
-        a.asignatura.nrc.localeCompare(b.asignatura.nrc),
+        a.asignatura.codigo.localeCompare(b.asignatura.codigo),
     );
     const lineas = ordenados.map(({ registro: r, asignatura }) => {
       const hasta = r.fechaHasta ?? r.fechaDesde;
@@ -274,7 +285,7 @@ export class NotificacionesService
           : '';
       return (
         `• ${r.alumno.nombreCompleto.toLocaleUpperCase('es-CL')} (RUT ${formatearRut(r.alumno.rut)}, ${carreras.get(r.carrera) ?? r.carrera})\n` +
-        `  ${asignatura.nombre.toLocaleUpperCase('es-CL')} – NRC ${asignatura.nrc}\n` +
+        `  ${asignatura.nombre.toLocaleUpperCase('es-CL')} – Código ${asignatura.codigo}\n` +
         `  Licencia ${periodo} · Folio ${r.id}${retroactivo}`
       );
     });

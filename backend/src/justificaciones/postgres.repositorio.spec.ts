@@ -34,7 +34,7 @@ function registro(
     carrera: 'ENF',
     asignaturas: [
       {
-        nrc: '42301',
+        codigo: 'ENF-301',
         nombre: 'Fundamentos de Enfermería',
         coordinador: 'Daniela Vargas',
         coordinadorEmail: 'a@example.com',

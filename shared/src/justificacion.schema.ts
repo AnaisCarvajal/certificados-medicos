@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { NRC_REGEX } from './asignatura.schema';
+import { CODIGO_ASIGNATURA_REGEX } from './asignatura.schema';
 import { MOTIVOS } from './catalogos/motivos';
 import { esFechaIsoValida } from './fechas';
 import { esRutValido, normalizarRut } from './rut';
@@ -16,7 +16,7 @@ export const MENSAJES = {
   largo: 'La respuesta es demasiado larga',
   rut: 'Ingresa un RUT válido, por ejemplo 12.345.678-5',
   carrera: 'Selecciona una carrera de la lista',
-  nrc: 'Escoge una asignatura de la lista',
+  codigo: 'Escoge una asignatura de la lista',
   asignaturas: 'Agrega al menos una asignatura',
   asignaturasMaximo: `Puedes justificar hasta ${MAX_ASIGNATURAS} asignaturas por envío`,
   asignaturaRepetida: 'Agregaste la misma asignatura más de una vez',
@@ -96,14 +96,14 @@ export const JustificacionSchema = z
       .max(120, MENSAJES.largo)
       .refine(esCorreoInstitucional, MENSAJES.correo)
       .transform((valor) => valor.toLowerCase()),
-    /** Una o más asignaturas (NRC). La licencia cubre días completos en todas ellas. */
-    nrcs: z
-      .array(z.string({ error: MENSAJES.nrc }).trim().regex(NRC_REGEX, MENSAJES.nrc), {
+    /** Una o más asignaturas (código de asignatura). La licencia cubre días completos en todas ellas. */
+    codigos: z
+      .array(z.string({ error: MENSAJES.codigo }).trim().regex(CODIGO_ASIGNATURA_REGEX, MENSAJES.codigo), {
         error: MENSAJES.asignaturas,
       })
       .min(1, MENSAJES.asignaturas)
       .max(MAX_ASIGNATURAS, MENSAJES.asignaturasMaximo)
-      .refine((nrcs) => new Set(nrcs).size === nrcs.length, MENSAJES.asignaturaRepetida),
+      .refine((codigos) => new Set(codigos).size === codigos.length, MENSAJES.asignaturaRepetida),
     nombreProfesional: nombrePersona,
     fechaDesde: fechaIso,
     fechaHasta: z
@@ -127,7 +127,7 @@ export function rangoFechasValido(desde: string | undefined, hasta: string | und
   return !desde || !hasta || hasta >= desde;
 }
 
-/** Lo que envía el formulario (como sale de los inputs: textos, la lista de NRC y las casillas). */
+/** Lo que envía el formulario (como sale de los inputs: textos, la lista de códigos de asignatura y las casillas). */
 export type JustificacionEntrada = z.input<typeof JustificacionSchema>;
 /** Lo que obtiene el backend tras validar y normalizar. */
 export type JustificacionDatos = z.output<typeof JustificacionSchema>;
@@ -139,7 +139,7 @@ export const CAMPOS_FORMULARIO = [
   'rut',
   'correo',
   'carrera',
-  'nrcs',
+  'codigos',
   'nombreProfesional',
   'fechaDesde',
   'fechaHasta',

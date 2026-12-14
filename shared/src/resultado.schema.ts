@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AsignaturaCatalogoSchema } from './asignatura.schema';
+import { conCodigo } from './asignatura.schema';
 import { MOTIVOS } from './catalogos/motivos';
 
 export const ESTADOS = ['APROBADA', 'EN_REVISION', 'RECHAZADA'] as const;
@@ -58,10 +58,19 @@ export type Notificacion = z.infer<typeof NotificacionSchema>;
 /**
  * Una asignatura dentro de una justificación: copia de los datos del catálogo al enviarla + su propio aviso.
  * Sin `carrera` (la justificación ya la trae y los registros antiguos no la tienen).
+ * Las justificaciones guardadas antes del cambio a código de asignatura traen `nrc`: se leen igual (`conCodigo`).
  */
-export const AsignaturaJustificadaSchema = AsignaturaCatalogoSchema.omit({ carrera: true }).extend({
-  notificacion: NotificacionSchema,
-});
+export const AsignaturaJustificadaSchema = z.preprocess(
+  conCodigo,
+  z.object({
+    codigo: z.string(),
+    nombre: z.string(),
+    /** Coordinador/a al momento de enviarla (si tenía). Los avisos usan el vigente del catálogo. */
+    coordinador: z.string().nullish(),
+    coordinadorEmail: z.string().nullish(),
+    notificacion: NotificacionSchema,
+  }),
+);
 export type AsignaturaJustificada = z.infer<typeof AsignaturaJustificadaSchema>;
 
 /**

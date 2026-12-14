@@ -87,7 +87,7 @@
             }
             @if (asignaturasEnviadas().length) {
               <ul class="observaciones">
-                @for (asignatura of asignaturasEnviadas(); track asignatura.nrc) {
+                @for (asignatura of asignaturasEnviadas(); track asignatura.codigo) {
                   <li>{{ etiquetaAsignatura(asignatura) }}</li>
                 }
               </ul>
@@ -274,19 +274,19 @@
         <app-field-error errorId="carrera-error" [message]="carreraError" />
       </fieldset>
 
-      @let nrcsError = errorFor('nrcs');
+      @let nrcsError = errorFor('codigos');
       <section class="card question" [class.question--invalid]="!!nrcsError">
-        <label class="question__label" for="nrcs">
+        <label class="question__label" for="codigos">
           Asignaturas a justificar <span class="required">*</span>
         </label>
-        <span id="nrcs-hint" class="question__hint"
+        <span id="codigos-hint" class="question__hint"
           >Agrega todas las asignaturas que tienen actividades durante tu licencia (máx.
-          {{ maxAsignaturas }}). Formato: Nombre de la asignatura - NRC - Coordinador/a</span
+          {{ maxAsignaturas }}). Formato: Nombre de la asignatura - Código - Coordinador/a</span
         >
 
-        @if (form.controls.nrcs.length) {
+        @if (form.controls.codigos.length) {
           <ul class="observaciones asignaturas" aria-label="Asignaturas agregadas">
-            @for (control of form.controls.nrcs.controls; track control.value; let i = $index) {
+            @for (control of form.controls.codigos.controls; track control.value; let i = $index) {
               <li class="file__chip asignaturas__item">
                 <span class="file__meta">{{ etiquetaPorNrc(control.value) }}</span>
                 <button
@@ -313,14 +313,14 @@
           </ul>
         }
 
-        @if (form.controls.nrcs.length < maxAsignaturas) {
+        @if (form.controls.codigos.length < maxAsignaturas) {
           <div class="select-wrap">
             <!-- Este select NO está enlazado al formulario: solo sirve para elegir y agregar al FormArray. -->
             <select
               #selector
-              id="nrcs"
+              id="codigos"
               class="select"
-              aria-describedby="nrcs-hint nrcs-error"
+              aria-describedby="codigos-hint codigos-error"
               [attr.aria-invalid]="!!nrcsError"
               [attr.aria-busy]="estadoAsignaturas() === 'cargando'"
               [disabled]="!form.controls.carrera.value"
@@ -332,15 +332,19 @@
                     ? 'Cargando asignaturas…'
                     : !form.controls.carrera.value
                       ? 'Elige primero tu carrera'
-                      : !asignaturasDisponibles().length && !form.controls.nrcs.length
+                      : !asignaturasDisponibles().length && !form.controls.codigos.length
                         ? 'No hay asignaturas para tu carrera'
-                        : form.controls.nrcs.length
+                        : form.controls.codigos.length
                       ? 'Agregar otra asignatura'
                       : 'Escoge una asignatura'
                 }}
               </option>
-              @for (asignatura of asignaturasDisponibles(); track asignatura.nrc) {
-                <option [value]="asignatura.nrc">{{ etiquetaAsignatura(asignatura) }}</option>
+              @for (grupo of gruposDisponibles(); track grupo.titulo) {
+                <optgroup [label]="grupo.titulo">
+                  @for (asignatura of grupo.asignaturas; track asignatura.codigo) {
+                    <option [value]="asignatura.codigo">{{ etiquetaAsignatura(asignatura) }}</option>
+                  }
+                </optgroup>
               }
             </select>
             <svg
@@ -367,7 +371,7 @@
             </button>
           </p>
         }
-        <app-field-error errorId="nrcs-error" [message]="nrcsError" />
+        <app-field-error errorId="codigos-error" [message]="nrcsError" />
       </section>
 
       @let profesionalError = errorFor('nombreProfesional');
