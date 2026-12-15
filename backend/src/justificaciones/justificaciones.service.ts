@@ -21,7 +21,10 @@ import {
   type Revision,
   TEXTOS_ACEPTACION,
   MENSAJES,
+  dentroDePlazo,
   formatearFecha,
+  hoyEn,
+  mensajeFueraDePlazo,
   rangosSeTraslapan,
   tieneFirmaPdf,
 } from '../contrato';
@@ -72,6 +75,15 @@ export class JustificacionesService {
   ): Promise<ResultadoJustificacion> {
     const pdf = this.validarArchivo(archivo);
     const asignaturas = await this.buscarAsignaturas(datos.codigos, datos.carrera);
+    const fueraDePlazo = this.fueraDePlazo(datos);
+    if (fueraDePlazo) {
+      // Igual que un rechazo automático: no se guarda y no se lee el certificado.
+      return {
+        estado: 'RECHAZADA',
+        observaciones: [fueraDePlazo],
+        creadaEn: new Date().toISOString(),
+      };
+    }
     await this.evitarDuplicados(datos);
 
     const id = randomUUID();
@@ -271,6 +283,21 @@ export class JustificacionesService {
       this.aprobadas.next(actualizado);
     }
     return actualizado;
+  }
+
+  /**
+   * Plazo de 48 h contado desde el último día de licencia (ver `PLAZO_ENVIO_DIAS`).
+   * Devuelve el motivo de rechazo, o null si está dentro de plazo (o el control está desactivado).
+   */
+  private fueraDePlazo(datos: JustificacionDatos): string | null {
+    const plazo = this.config.verificacion.plazoEnvioDias;
+    if (plazo == null) {
+      return null;
+    }
+    const hoy = hoyEn(this.config.notificaciones.zonaHoraria);
+    return dentroDePlazo(datos.fechaDesde, datos.fechaHasta, hoy, plazo)
+      ? null
+      : mensajeFueraDePlazo(datos.fechaDesde, datos.fechaHasta, plazo);
   }
 
   /** Todas las asignaturas deben existir en el catálogo y ser de la carrera elegida; si no, 400 indicando cuáles. */

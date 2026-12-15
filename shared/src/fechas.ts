@@ -64,3 +64,49 @@ export function etapaLicencia(
   }
   return hoy <= (hasta ?? desde) ? 'en-curso' : 'terminada';
 }
+
+/**
+ * Plazo para enviar una justificación: 48 horas (2 días) desde la inasistencia. El sistema no sabe qué
+ * día había clases de cada asignatura, así que cuenta desde el ÚLTIMO día de licencia (el caso más
+ * favorable para el estudiante). Si incluso así ya pasó el plazo, el envío está fuera de plazo con
+ * seguridad; el resto (p. ej. una clase el primer día) lo revisa una persona.
+ */
+export const PLAZO_ENVIO_DIAS = 2;
+
+/** Zona horaria del sistema: el "hoy" del plazo es el de Chile, no el del servidor ni el del navegador. */
+export const ZONA_HORARIA = 'America/Santiago';
+
+/** Fecha de hoy ("YYYY-MM-DD") en la zona horaria indicada. */
+export function hoyEn(zonaHoraria: string = ZONA_HORARIA): string {
+  return new Date().toLocaleDateString('sv-SE', { timeZone: zonaHoraria });
+}
+
+/** Último día en que se puede enviar la licencia (inclusive). */
+export function fechaLimiteEnvio(
+  desde: string,
+  hasta: string | undefined,
+  plazoDias: number = PLAZO_ENVIO_DIAS,
+): string {
+  return sumarDias(hasta || desde, plazoDias);
+}
+
+/** ¿Todavía se puede enviar? (las licencias futuras o en curso siempre están dentro de plazo) */
+export function dentroDePlazo(
+  desde: string,
+  hasta: string | undefined,
+  hoy: string,
+  plazoDias: number = PLAZO_ENVIO_DIAS,
+): boolean {
+  return hoy <= fechaLimiteEnvio(desde, hasta, plazoDias);
+}
+
+export function mensajeFueraDePlazo(
+  desde: string,
+  hasta: string | undefined,
+  plazoDias: number = PLAZO_ENVIO_DIAS,
+): string {
+  return (
+    `Ya pasaron las ${plazoDias * 24} horas para justificar esta inasistencia: una licencia que terminó el ` +
+    `${formatearFecha(hasta || desde)} se podía enviar hasta el ${formatearFecha(fechaLimiteEnvio(desde, hasta, plazoDias))}.`
+  );
+}

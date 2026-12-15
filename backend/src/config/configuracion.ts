@@ -3,6 +3,7 @@
  * Para desplegar o cambiar una pieza (BD, API de asignaturas, correo) basta con cambiar el .env,
  * sin tocar código.
  */
+import { PLAZO_ENVIO_DIAS } from '../contrato';
 export interface Configuracion {
   puerto: number;
   /** Orígenes permitidos para CORS, separados por coma. */
@@ -73,6 +74,11 @@ export interface Configuracion {
      * true → también quedan EN_REVISION; false (por defecto) → se rechazan diciéndole al estudiante por qué.
      */
     revisionManual: boolean;
+    /**
+     * Días después del último día de licencia en que todavía se puede enviar (48 h → 2).
+     * `null` desactiva el control (PLAZO_ENVIO_DIAS=no; lo usan los tests con fechas fijas).
+     */
+    plazoEnvioDias?: number | null;
   };
   notificaciones: {
     habilitadas: boolean;
@@ -169,6 +175,10 @@ export function cargarConfiguracion(): Configuracion {
       confianzaParaRechazar: numero('OCR_CONFIANZA_RECHAZO', 75),
       maxPaginasOcr: numero('OCR_MAX_PAGINAS', 3),
       revisionManual: booleano('REVISION_MANUAL', false),
+      plazoEnvioDias:
+        texto('PLAZO_ENVIO_DIAS')?.toLowerCase() === 'no'
+          ? null
+          : numero('PLAZO_ENVIO_DIAS', PLAZO_ENVIO_DIAS),
     },
     notificaciones: {
       habilitadas: booleano('NOTIFICACIONES_HABILITADAS', true),

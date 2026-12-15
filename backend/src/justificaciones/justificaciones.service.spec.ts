@@ -1,7 +1,7 @@
 import { crearPdfTexto } from '../../test/pdf-de-prueba';
 import { catalogoDePrueba } from '../../test/catalogo-de-prueba';
 import type { Configuracion } from '../config/configuracion';
-import type { JustificacionDatos } from '../contrato';
+import { type JustificacionDatos, hoyEn, sumarDias } from '../contrato';
 import { LectorDocumento } from '../verificacion/lector-documento';
 import { type Lectura, NOTAS_REVISION } from '../verificacion/verificador';
 import { AlmacenDocumentos } from './almacen-documentos';
@@ -39,14 +39,20 @@ const DATOS: JustificacionDatos = {
 
 const PDF = crearPdfTexto(['CERTIFICADO MEDICO']);
 
-function servicio(lectura: Lectura, revisionManual: boolean) {
+function servicio(
+  lectura: Lectura,
+  revisionManual: boolean,
+  plazoEnvioDias: number | null = null,
+) {
   const config = {
     verificacion: {
       confianzaMinimaOcr: 50,
       confianzaParaRechazar: 75,
       maxPaginasOcr: 3,
       revisionManual,
+      plazoEnvioDias,
     },
+    notificaciones: { zonaHoraria: 'America/Santiago' },
   } as Configuracion;
   const catalogo = catalogoDePrueba([
     {
@@ -104,6 +110,36 @@ describe('JustificacionesService: alertas para quien revisa', () => {
     const { id, estado } = await s.crear(DATOS, archivo);
     expect(estado).toBe('RECHAZADA');
     expect(id).toBeUndefined();
+    expect(await repositorio.listar()).toEqual([]);
+  });
+});
+
+describe('JustificacionesService: plazo de 48 horas', () => {
+  const LECTURA: Lectura = { metodo: 'texto', confianza: 100, texto: 'CERTIFICADO MEDICO' };
+  const archivo = {
+    buffer: PDF,
+    size: PDF.byteLength,
+    originalname: 'c.pdf',
+    mimetype: 'application/pdf',
+  };
+  const hoy = hoyEn('America/Santiago');
+  const licencia = (desde: string, hasta?: string) => ({ ...DATOS, fechaDesde: desde, fechaHasta: hasta });
+
+  it('acepta hasta 2 días después del último día de licencia', async () => {
+    const { servicio: s } = servicio(LECTURA, false, 2);
+    await expect(s.crear(licencia(sumarDias(hoy, -5), sumarDias(hoy, -2)), archivo)).resolves.toBeDefined();
+    await expect(s.crear(licencia(sumarDias(hoy, 1)), archivo)).resolves.toBeDefined();
+  });
+
+  it('fuera de plazo se rechaza explicando por qué y no guarda nada', async () => {
+    const { servicio: s, repositorio } = servicio(LECTURA, true, 2);
+    const hasta = sumarDias(hoy, -3);
+    for (const datos of [licencia(sumarDias(hoy, -5), hasta), licencia(hasta)]) {
+      const resultado = await s.crear(datos, archivo);
+      expect(resultado.estado).toBe('RECHAZADA');
+      expect(resultado.id).toBeUndefined();
+      expect(resultado.observaciones.join(' ')).toContain('48 horas');
+    }
     expect(await repositorio.listar()).toEqual([]);
   });
 });

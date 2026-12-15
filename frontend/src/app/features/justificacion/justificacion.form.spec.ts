@@ -67,9 +67,9 @@ describe('createJustificacionForm', () => {
 
   it('rechaza una fecha hasta anterior a la fecha desde', () => {
     const form = buildForm();
-    form.patchValue({ fechaDesde: '2026-09-20', fechaHasta: '2026-09-10' });
+    form.patchValue({ fechaDesde: '2099-09-20', fechaHasta: '2099-09-10' });
     expect(form.errors).toEqual({ rangoFechas: MENSAJES.rangoFechas });
-    form.patchValue({ fechaHasta: '2026-09-21' });
+    form.patchValue({ fechaHasta: '2099-09-21' });
     expect(form.errors).toBeNull();
   });
 

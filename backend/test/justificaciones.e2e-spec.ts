@@ -60,6 +60,8 @@ describe('Justificaciones (e2e)', () => {
       // Sin acceso a Banner en los tests (aunque la terminal lo tenga configurado).
       ARGOS_PROXY_URL: '',
       ARGOS_PROXY_TOKEN: '',
+      // Los casos usan fechas fijas (septiembre de 2026): sin control de plazo.
+      PLAZO_ENVIO_DIAS: 'no',
       DOCUMENTOS_DIR: join(carpeta, 'docs'),
       MAIL_OUTBOX_DIR: join(carpeta, 'outbox'),
     });

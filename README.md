@@ -14,6 +14,10 @@ Formulario (Angular) + API (Nest) que recibe certificados médicos. La verificac
 
   Al decidir, **se borra el PDF**; quedan los datos, el hash, la decisión, la fecha y el motivo (trazabilidad).
 
+**Plazo de 48 horas:** una licencia se **rechaza al enviarla** si ya pasaron 2 días desde su **último día**
+(`PLAZO_ENVIO_DIAS`). Es el caso más favorable para el estudiante, porque el sistema no sabe qué día tenía clases:
+si la inasistencia fue antes (p. ej. el primer día de licencia), eso lo revisa una persona.
+
 `REVISION_MANUAL` decide qué pasa con los casos **dudosos** (foto borrosa, OCR poco confiable, RUT distinto, archivo
 ya usado por otro RUT): `false` (hoy) los rechaza diciendo por qué; `true` también los deja en revisión, con alertas para quien revisa.
 
