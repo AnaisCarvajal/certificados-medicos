@@ -1,30 +1,8 @@
 <header class="cabecera">
   <div>
     <h1 class="titulo">Asignaturas</h1>
-    <p class="nota">Las asignaturas de cada carrera y quién las coordina.</p>
+    <p class="nota">Consulte las asignaturas de cada carrera y quién recibe los avisos de cada una.</p>
   </div>
-</header>
-
-<nav class="contadores contadores--carreras" aria-label="Elegir carrera">
-  @for (c of carreras(); track c.codigo) {
-    <button
-      type="button"
-      class="contador"
-      [class.contador--activo]="carrera() === c.codigo"
-      [attr.aria-pressed]="carrera() === c.codigo"
-      (click)="elegirCarrera(c.codigo)"
-    >
-      <span class="contador__numero">{{ conteo()[c.codigo] ?? 0 }}</span>
-      <span class="contador__texto">{{ c.nombre }}</span>
-    </button>
-  }
-</nav>
-
-<div class="banner">
-  <p class="ayuda">
-    Las asignaturas vienen de la <strong>malla de Banner</strong> de cada carrera. Aquí se les asigna su
-    coordinador/a: el correo solo se usa para avisar a coordinación y no se muestra en el formulario.
-  </p>
   @if (bannerConfigurado()) {
     <button
       type="button"
@@ -48,10 +26,23 @@
       </svg>
       {{ sincronizando() ? 'Sincronizando… (puede tardar un minuto)' : 'Sincronizar con Banner' }}
     </button>
-  } @else {
-    <p class="tenue">Banner no está configurado en el backend (ARGOS_PROXY_URL y ARGOS_PROXY_TOKEN).</p>
   }
-</div>
+</header>
+
+<nav class="contadores contadores--carreras" aria-label="Elegir carrera">
+  @for (c of carreras(); track c.codigo) {
+    <button
+      type="button"
+      class="contador"
+      [class.contador--activo]="carrera() === c.codigo"
+      [attr.aria-pressed]="carrera() === c.codigo"
+      (click)="elegirCarrera(c.codigo)"
+    >
+      <span class="contador__numero">{{ conteo()[c.codigo] ?? 0 }}</span>
+      <span class="contador__texto">{{ c.nombre }}</span>
+    </button>
+  }
+</nav>
 
 @if (aviso(); as mensaje) {
   <p class="aviso" role="status">{{ mensaje }}</p>

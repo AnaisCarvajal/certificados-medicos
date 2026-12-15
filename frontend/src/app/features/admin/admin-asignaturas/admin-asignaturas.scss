@@ -224,19 +224,6 @@
 }
 
 /* ── Banner ──────────────────────────────────────────────── */
-.banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 20px;
-  margin-top: 4px;
-
-  .ayuda {
-    flex: 1 1 420px;
-  }
-}
-
 .girando {
   animation: girar 1s linear infinite;
 }

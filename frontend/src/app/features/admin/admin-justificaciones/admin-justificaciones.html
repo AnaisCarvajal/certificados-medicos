@@ -2,8 +2,8 @@
   <div>
     <h1 class="titulo">Justificaciones</h1>
     <p class="nota">
-      No muestra correos ni nombre del profesional. El certificado solo se puede ver mientras está
-      en revisión: se borra al aprobarlo o rechazarlo.
+      Revise los certificados enviados por los estudiantes y apruebe o rechace cada justificación.
+      El certificado solo se puede abrir mientras la justificación está en revisión.
     </p>
   </div>
 </header>
@@ -312,30 +312,78 @@
   </p>
 }
 
-<section class="peligro" aria-labelledby="peligro-titulo">
-  <h2 id="peligro-titulo" class="subtitulo">Borrar todas las justificaciones</h2>
-  <p class="ayuda">
-    Deja la base de datos vacía, por ejemplo antes de una demostración. No se puede deshacer.
-  </p>
-  <label class="etiqueta" for="confirmar-todo">
-    Escribe <span class="mono">{{ confirmacionBorrarTodo }}</span> para confirmar
-  </label>
-  <div class="fila">
+<section class="peligro">
+  <div>
+    <button
+      type="button"
+      class="boton boton--peligro"
+      [disabled]="!conteo().TODAS"
+      (click)="abrirBorrarTodo(dialogoBorrarTodo)"
+    >
+      Borrar todas las justificaciones
+    </button>
+  </div>
+</section>
+
+<dialog
+  #dialogoBorrarTodo
+  class="modal modal--confirmar"
+  role="alertdialog"
+  aria-labelledby="titulo-borrar-todo"
+  aria-describedby="texto-borrar-todo"
+  (close)="textoBorrarTodo.set('')"
+  (click)="clicFueraBorrarTodo($event, dialogoBorrarTodo)"
+>
+  <form
+    class="confirmacion"
+    novalidate
+    (submit)="$event.preventDefault(); borrarTodo(dialogoBorrarTodo)"
+  >
+    <div class="confirmacion__icono" aria-hidden="true">
+      <svg
+        width="34"
+        height="34"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" />
+      </svg>
+    </div>
+    <h2 id="titulo-borrar-todo" class="modal__titulo">¿Borrar todas las justificaciones?</h2>
+    <p id="texto-borrar-todo" class="confirmacion__texto">
+      Se borrarán las {{ conteo().TODAS }} justificaciones. No se puede deshacer.
+    </p>
+    <label class="etiqueta confirmacion__etiqueta" for="confirmar-todo">
+      Escribe <span class="mono">{{ confirmacionBorrarTodo }}</span> para confirmar
+    </label>
     <input
       #confirmar
       id="confirmar-todo"
-      class="campo"
+      class="campo confirmacion__campo"
       autocomplete="off"
       [value]="textoBorrarTodo()"
       (input)="textoBorrarTodo.set(confirmar.value)"
     />
-    <button
-      type="button"
-      class="boton boton--peligro"
-      [disabled]="textoBorrarTodo() !== confirmacionBorrarTodo || !conteo().TODAS"
-      (click)="borrarTodo()"
-    >
-      Borrar todo
-    </button>
-  </div>
-</section>
+    <div class="confirmacion__acciones">
+      <button
+        type="button"
+        class="boton boton--linea"
+        [disabled]="borrandoTodo()"
+        (click)="dialogoBorrarTodo.close()"
+      >
+        Cancelar
+      </button>
+      <button
+        type="submit"
+        class="boton boton--peligro"
+        [disabled]="textoBorrarTodo() !== confirmacionBorrarTodo || borrandoTodo()"
+      >
+        {{ borrandoTodo() ? 'Borrando…' : 'Borrar todo' }}
+      </button>
+    </div>
+  </form>
+</dialog>

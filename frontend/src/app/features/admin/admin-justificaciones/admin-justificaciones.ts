@@ -67,6 +67,7 @@ export class AdminJustificaciones {
   protected readonly abierta = signal<string | null>(null);
   protected readonly confirmandoBorrar = signal<string | null>(null);
   protected readonly textoBorrarTodo = signal('');
+  protected readonly borrandoTodo = signal(false);
 
   /** PDF de la justificación abierta (URL `blob:` local; se libera al cerrar). */
   private urlPdf: string | null = null;
@@ -217,21 +218,40 @@ export class AdminJustificaciones {
       });
   }
 
-  protected borrarTodo(): void {
-    if (this.textoBorrarTodo() !== CONFIRMACION_BORRAR_TODO) {
+  protected abrirBorrarTodo(dialogo: HTMLDialogElement): void {
+    this.textoBorrarTodo.set('');
+    dialogo.showModal();
+  }
+
+  protected clicFueraBorrarTodo(evento: MouseEvent, dialogo: HTMLDialogElement): void {
+    if (evento.target === dialogo && !this.borrandoTodo()) {
+      dialogo.close();
+    }
+  }
+
+  protected borrarTodo(dialogo: HTMLDialogElement): void {
+    if (this.textoBorrarTodo() !== CONFIRMACION_BORRAR_TODO || this.borrandoTodo()) {
       return;
     }
+    this.borrandoTodo.set(true);
     this.admin
       .borrarTodo()
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        finalize(() => this.borrandoTodo.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe({
         next: ({ eliminadas }) => {
+          dialogo.close();
           this.cerrarDetalle();
           this.registros.set([]);
           this.textoBorrarTodo.set('');
-          this.aviso.set(`Se borraron ${eliminadas} justificaciones. La base quedó vacía.`);
+          this.aviso.set(`Se borraron ${eliminadas} justificaciones.`);
         },
-        error: (error: unknown) => this.manejarError(error),
+        error: (error: unknown) => {
+          dialogo.close();
+          this.manejarError(error);
+        },
       });
   }
 
